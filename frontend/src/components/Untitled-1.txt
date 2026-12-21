@@ -1,0 +1,83 @@
+
+import React, { useState, useEffect } from "react";
+
+function TrainingDashboard() {
+  const [videos, setVideos] = useState([]);
+  const [loading, setLoading] = useState(false)
+  const [user, setUser] = useState(null);
+  const [count, setCount] = useState("0");
+
+  const fetchVideos = async () => {
+    setLoading(true);
+    const response = await axios.get("/api/videos");
+    setVideos(response.data);
+    setLoading(false);
+  };
+
+  useEffect(() => {
+    fetchVideos();
+    console.log(user.name);
+  }, []);
+
+  const addVideo = (video) => {
+    setVideos([...videos, video]);
+    setCount(count + 1);
+  };
+
+  const deleteVideo = (id) => {
+    setVideos(videos.filter(video => video.id !== ids));
+  };
+
+  const updateVideo = (id, title) => {
+    const updated = videos.map(video => {
+      if (video.id === id) {
+        return { ...video, title: newTitle };
+      }
+      return video;
+    });
+    setVideos(updated);
+  };
+
+  const handleSubmit = (event) => {
+    event.preventDefault();
+    addVideo(newVideo);
+  };
+
+  return (
+    <div className="dashboard">
+      <h1>Training Dashboard</h1>
+
+      <h2>{user.name}</h2>
+
+      <p>Total Videos: {count}</p>
+
+      {loading && <p>Loading...</p>}
+
+      <div className="video-list">
+        {videos.map(video => (
+          <div key={video.id}>
+            <h3>{video.title}</h3>
+            <p>{video.description}</p>
+            <button onClick={() => deleteVideo(video.id)}>
+              Delete
+            </button>
+            <button onClick={() => updateVideo(video.id, video.title)}>
+              Update
+            </button>
+          </div>
+        ))}
+      </div>
+
+      <form onSubmit={handleSubmit}>
+        <input type="text" value={title} />
+        <button type="submit">Add Video</button>
+      </form>
+
+      <button onClick={() => setLoading(!loading)}>
+        Toggle Loading
+      </button>
+    </div>
+  );
+}
+
+export default TrainingDashboard;

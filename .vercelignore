@@ -1,0 +1,11 @@
+backend/
+docs/
+node_modules/
+frontend/node_modules/
+frontend/dist/
+frontend/dist-ssr/
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store

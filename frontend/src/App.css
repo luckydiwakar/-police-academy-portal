@@ -1,0 +1,935 @@
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,300..800;1,300..800&family=Poppins:wght@400;500;600;700;800&family=Noto+Sans+Devanagari:wght@400;500;600;700&display=swap');
+
+/* ==========================================================================
+   DESIGN TOKENS & SYSTEM VARIABLES
+   ========================================================================== */
+
+:root {
+  --font-sans: 'Plus Jakarta Sans', 'Noto Sans Devanagari', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-heading: 'Poppins', 'Plus Jakarta Sans', sans-serif;
+
+  /* Institutional Navy Palette */
+  --navy-950: #061122;
+  --navy-900: #0c1e38;
+  --navy-850: #102646;
+  --navy-800: #17376b;
+  --navy-700: #1e4582;
+  --navy-600: #26549c;
+  --navy-500: #3267b8;
+  --navy-100: #e8f0fc;
+  --navy-50:  #f3f7fd;
+
+  /* Prestige Gold Palette */
+  --gold-600: #946d1e;
+  --gold-500: #b88d32;
+  --gold-400: #d4a947;
+  --gold-300: #dfc37a;
+  --gold-200: #ecdcab;
+  --gold-100: #f7f2e1;
+  --gold-50:  #fbf8f0;
+
+  /* Neutral Slates */
+  --slate-900: #0f172a;
+  --slate-800: #1e293b;
+  --slate-700: #334155;
+  --slate-600: #475569;
+  --slate-500: #64748b;
+  --slate-400: #94a3b8;
+  --slate-300: #cbd5e1;
+  --slate-200: #e2e8f0;
+  --slate-100: #f1f5f9;
+  --slate-50:  #f8fafc;
+  --white:     #ffffff;
+
+  /* Layer Shadows */
+  --shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.04);
+  --shadow-sm: 0 2px 4px rgba(15, 23, 42, 0.04), 0 1px 2px rgba(15, 23, 42, 0.03);
+  --shadow-md: 0 4px 12px -2px rgba(15, 35, 71, 0.06), 0 2px 4px -1px rgba(15, 35, 71, 0.03);
+  --shadow-lg: 0 12px 28px -6px rgba(15, 35, 71, 0.10), 0 4px 8px -2px rgba(15, 35, 71, 0.04);
+  --shadow-xl: 0 20px 38px -10px rgba(15, 35, 71, 0.14), 0 8px 16px -4px rgba(15, 35, 71, 0.06);
+
+  /* Borders & Radius */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 18px;
+  --radius-full: 9999px;
+  --border-subtle: 1px solid var(--slate-200);
+
+  /* Transition Speeds */
+  --transition-fast: 0.18s cubic-bezier(0.4, 0, 0.2, 1);
+  --transition-normal: 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+  --transition-smooth: 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* ==========================================================================
+   GLOBAL RESET & FOUNDATIONS
+   ========================================================================== */
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  width: 100%;
+  min-height: 100%;
+}
+
+body {
+  min-width: 320px;
+  font-family: var(--font-sans);
+  background-color: var(--slate-50);
+  color: var(--slate-800);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  overflow-x: hidden;
+}
+
+.website {
+  width: 100%;
+  min-height: 100vh;
+  background: var(--white);
+  color: var(--slate-800);
+  display: flex;
+  flex-direction: column;
+  transition: background var(--transition-normal), color var(--transition-normal);
+}
+
+/* ==========================================================================
+   TOP INSTITUTIONAL HEADER
+   ========================================================================== */
+
+.top-header {
+  width: 100%;
+  min-height: 124px;
+  padding: 16px 4%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 28px;
+  background: var(--white);
+  border-bottom: 1px solid var(--slate-200);
+  position: relative;
+  z-index: 40;
+}
+
+/* Subtle top tricolor micro-stripe for Indian Government portal authority */
+.top-header::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: linear-gradient(90deg, #ff9933 0%, #17376b 50%, #138808 100%);
+}
+
+.brand-section {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  min-width: 0;
+}
+
+.government-logo img {
+  width: 58px;
+  height: 92px;
+  object-fit: contain;
+  filter: drop-shadow(0 1px 3px rgba(15, 23, 42, 0.08));
+}
+
+.academy-logo img {
+  width: 76px;
+  height: 92px;
+  object-fit: contain;
+  filter: drop-shadow(0 2px 4px rgba(15, 23, 42, 0.10));
+}
+
+.academy-title {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  line-height: 1.35;
+}
+
+.academy-title span {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--gold-600);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  margin-bottom: 2px;
+}
+
+.academy-title h2 {
+  font-family: var(--font-heading);
+  font-size: 19px;
+  font-weight: 700;
+  color: var(--navy-900);
+  line-height: 1.25;
+  margin: 0;
+  letter-spacing: -0.01em;
+}
+
+.academy-title p {
+  margin-top: 4px;
+  color: var(--slate-500);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+}
+
+/* ==========================================================================
+   HEADER TOOLS (Search, Theme, Language)
+   ========================================================================== */
+
+.header-tools {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+.search-box {
+  display: flex;
+  align-items: center;
+  background: var(--slate-50);
+  border: 1px solid var(--slate-300);
+  border-radius: var(--radius-full);
+  width: 230px;
+  height: 42px;
+  padding: 0 14px;
+  transition: all var(--transition-fast);
+}
+
+.search-box:focus-within {
+  background: var(--white);
+  border-color: var(--navy-600);
+  box-shadow: 0 0 0 3px rgba(38, 84, 156, 0.12);
+}
+
+.search-box input {
+  width: 100%;
+  border: none;
+  outline: none;
+  background: transparent;
+  font-size: 13.5px;
+  font-family: var(--font-sans);
+  color: var(--slate-800);
+}
+
+.search-box input::placeholder {
+  color: var(--slate-400);
+}
+
+.search-box button {
+  border: none;
+  background: transparent;
+  color: var(--navy-800);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px;
+  transition: color var(--transition-fast);
+}
+
+.search-box button:hover {
+  color: var(--gold-600);
+}
+
+.tool-btn {
+  height: 42px;
+  width: 42px;
+  min-width: 42px;
+  background: var(--slate-50);
+  border: 1px solid var(--slate-300);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  color: var(--navy-800);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all var(--transition-fast);
+}
+
+.tool-btn:hover {
+  background: var(--white);
+  border-color: var(--navy-600);
+  color: var(--navy-600);
+  box-shadow: var(--shadow-sm);
+  transform: translateY(-1px);
+}
+
+.language-select {
+  height: 42px;
+  padding: 0 14px;
+  border: 1px solid var(--slate-300);
+  border-radius: var(--radius-md);
+  background: var(--slate-50);
+  color: var(--navy-900);
+  font-size: 13.5px;
+  font-weight: 600;
+  font-family: var(--font-sans);
+  cursor: pointer;
+  outline: none;
+  transition: all var(--transition-fast);
+}
+
+.language-select:focus,
+.language-select:hover {
+  background: var(--white);
+  border-color: var(--navy-600);
+  box-shadow: var(--shadow-sm);
+}
+
+.mobile-menu-btn {
+  display: none;
+  border: none;
+  background: var(--slate-100);
+  color: var(--navy-900);
+  border-radius: var(--radius-sm);
+  padding: 8px;
+  cursor: pointer;
+}
+
+/* ==========================================================================
+   PRIMARY NAVIGATION BAR
+   ========================================================================== */
+
+.main-nav {
+  width: 100%;
+  background: var(--navy-900);
+  border-bottom: 2px solid var(--gold-500);
+  box-shadow: 0 4px 12px rgba(12, 30, 56, 0.15);
+  position: sticky;
+  top: 0;
+  z-index: 50;
+}
+
+.nav-inner {
+  max-width: 1450px;
+  margin: auto;
+  padding: 0 4%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 52px;
+}
+
+.nav-links {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.nav-links a,
+.nav-link {
+  color: rgba(255, 255, 255, 0.90);
+  text-decoration: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 500;
+  height: 52px;
+  padding: 0 16px;
+  position: relative;
+  transition: all var(--transition-fast);
+}
+
+.nav-links a::after,
+.nav-link::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  left: 16px;
+  right: 16px;
+  height: 2px;
+  background: var(--gold-300);
+  opacity: 0;
+  transform: translateY(2px);
+  transition: all var(--transition-fast);
+}
+
+.nav-links a:hover,
+.nav-link:hover {
+  color: var(--gold-300);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.nav-links a:hover::after,
+.nav-link:hover::after {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.login-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 18px;
+  background: linear-gradient(135deg, var(--gold-300) 0%, var(--gold-400) 100%);
+  color: var(--navy-950);
+  text-decoration: none;
+  border-radius: var(--radius-sm);
+  font-size: 13.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  box-shadow: 0 2px 6px rgba(212, 169, 71, 0.35);
+  transition: all var(--transition-fast);
+}
+
+.login-btn:hover {
+  filter: brightness(1.06);
+  box-shadow: 0 4px 12px rgba(212, 169, 71, 0.45);
+  transform: translateY(-1px);
+}
+
+/* ==========================================================================
+   HERO / BANNER SECTION
+   ========================================================================== */
+
+.home-content {
+  width: 100%;
+  min-height: 540px;
+  display: flex;
+  align-items: center;
+  padding: 70px 7%;
+  position: relative;
+  overflow: hidden;
+  background:
+    linear-gradient(
+      90deg,
+      rgba(7, 19, 38, 0.94) 0%,
+      rgba(12, 30, 56, 0.88) 45%,
+      rgba(15, 35, 71, 0.45) 100%
+    ),
+    url("/fir-banner.png") center/cover no-repeat;
+  color: var(--white);
+  box-shadow: inset 0 -4px 16px rgba(0, 0, 0, 0.15);
+}
+
+.welcome-section {
+  width: 60%;
+  max-width: 740px;
+  position: relative;
+  z-index: 2;
+}
+
+.welcome-section::before {
+  content: "NATIONAL POLICE ACADEMY · HYDERABAD";
+  display: inline-block;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--gold-300);
+  letter-spacing: 0.16em;
+  margin-bottom: 12px;
+  background: rgba(223, 195, 122, 0.12);
+  border: 1px solid rgba(223, 195, 122, 0.3);
+  padding: 4px 12px;
+  border-radius: var(--radius-full);
+}
+
+.welcome-section h1 {
+  font-family: var(--font-heading);
+  font-size: clamp(34px, 4.4vw, 54px);
+  margin: 14px 0 18px;
+  line-height: 1.18;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--white);
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+}
+
+.welcome-section p {
+  color: rgba(255, 255, 255, 0.92);
+  line-height: 1.75;
+  max-width: 580px;
+  font-size: 16.5px;
+  font-weight: 400;
+}
+
+/* ==========================================================================
+   SERVICES & CASE STUDIES SECTION
+   ========================================================================== */
+
+.fir-services {
+  width: 100%;
+  padding: 80px 6%;
+  background: var(--slate-50);
+  border-top: 1px solid var(--slate-200);
+}
+
+.services-heading {
+  text-align: center;
+  max-width: 780px;
+  margin: 0 auto 52px;
+}
+
+.services-heading span {
+  display: inline-block;
+  color: var(--gold-600);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  margin-bottom: 8px;
+}
+
+.services-heading h2 {
+  font-family: var(--font-heading);
+  font-size: 34px;
+  color: var(--navy-900);
+  margin: 8px 0 12px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  line-height: 1.25;
+}
+
+.services-heading p {
+  color: var(--slate-600);
+  font-size: 15.5px;
+  line-height: 1.65;
+}
+
+/* 4-column responsive grid */
+.services-grid {
+  max-width: 1320px;
+  margin: auto;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 24px;
+}
+
+/* ==========================================================================
+   PREMIUM INSTITUTIONAL CARD DESIGN
+   ========================================================================== */
+
+.service-card {
+  min-height: 250px;
+  padding: 30px 24px 26px;
+  border-radius: var(--radius-lg);
+  background: var(--white);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  border: 1px solid var(--slate-200);
+  box-shadow: var(--shadow-sm);
+  position: relative;
+  overflow: hidden;
+  transition: all var(--transition-normal);
+}
+
+/* Category Accent Strip on Top */
+.service-card::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: var(--navy-800);
+  opacity: 0.9;
+  transition: height var(--transition-fast);
+}
+
+.service-card:hover {
+  transform: translateY(-5px);
+  border-color: var(--slate-300);
+  box-shadow: var(--shadow-lg);
+}
+
+.service-card:hover::before {
+  height: 4px;
+}
+
+/* ICON CONTAINER */
+.service-icon {
+  width: 64px;
+  height: 64px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  border-radius: var(--radius-lg);
+  background: var(--slate-100);
+  color: var(--navy-800);
+  margin-bottom: 18px;
+  border: 1px solid rgba(15, 23, 42, 0.05);
+  transition: all var(--transition-fast);
+}
+
+.service-card:hover .service-icon {
+  transform: scale(1.05);
+}
+
+/* TYPOGRAPHY */
+.service-card h3 {
+  font-family: var(--font-heading);
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--navy-900);
+  margin-bottom: 10px;
+  line-height: 1.35;
+}
+
+.service-card p {
+  color: var(--slate-500);
+  font-size: 13.5px;
+  line-height: 1.6;
+  margin-bottom: 20px;
+  flex-grow: 1;
+}
+
+/* ACTION BUTTON */
+.service-card button,
+.service-card a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 20px;
+  border-radius: var(--radius-md);
+  font-size: 13.5px;
+  font-weight: 600;
+  text-decoration: none;
+  background: var(--slate-100);
+  color: var(--navy-800);
+  border: 1px solid var(--slate-200);
+  cursor: pointer;
+  transition: all var(--transition-fast);
+  width: 100%;
+}
+
+.service-card button:hover,
+.service-card a:hover {
+  background: var(--navy-900);
+  color: var(--white) !important;
+  border-color: var(--navy-900);
+  box-shadow: 0 4px 10px rgba(12, 30, 56, 0.25);
+  transform: translateY(-1px);
+}
+
+/* CATEGORY COLOR ACCENTS (Subtle and Professional) */
+
+.card-blue::before {
+  background: #1e40af;
+}
+.card-blue .service-icon {
+  background: rgba(30, 64, 175, 0.08);
+  color: #1e40af;
+  border-color: rgba(30, 64, 175, 0.15);
+}
+
+.card-gold::before {
+  background: #b45309;
+}
+.card-gold .service-icon {
+  background: rgba(180, 83, 9, 0.08);
+  color: #b45309;
+  border-color: rgba(180, 83, 9, 0.15);
+}
+
+.card-purple::before {
+  background: #6d28d9;
+}
+.card-purple .service-icon {
+  background: rgba(109, 40, 217, 0.08);
+  color: #6d28d9;
+  border-color: rgba(109, 40, 217, 0.15);
+}
+
+.card-green::before {
+  background: #047857;
+}
+.card-green .service-icon {
+  background: rgba(4, 120, 87, 0.08);
+  color: #047857;
+  border-color: rgba(4, 120, 87, 0.15);
+}
+
+/* ==========================================================================
+   MURDER PAGE MODULES GRID
+   ========================================================================== */
+
+.murder-website {
+  min-height: 100vh;
+  width: 100%;
+  background: var(--slate-50);
+}
+
+.murder-page {
+  padding-top: 50px;
+  padding-bottom: 70px;
+}
+
+.murder-options-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 26px;
+  max-width: 1180px;
+  margin: 40px auto 0;
+}
+
+.murder-explore-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 11px 22px;
+  border: none;
+  border-radius: var(--radius-md);
+  background: var(--navy-900);
+  color: var(--white);
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 14px;
+  width: 100%;
+  box-shadow: var(--shadow-sm);
+  transition: all var(--transition-fast);
+}
+
+.murder-explore-btn:hover {
+  background: var(--navy-700);
+  box-shadow: var(--shadow-md);
+  transform: translateY(-1px);
+}
+
+/* ==========================================================================
+   DARK MODE SYSTEM
+   ========================================================================== */
+
+.dark-mode {
+  background: #0a1322 !important;
+  color: #f1f5f9 !important;
+}
+
+.dark-mode .top-header {
+  background: #0d1a2d;
+  border-bottom-color: #1a2a44;
+}
+
+.dark-mode .academy-title h2 {
+  color: #ffffff;
+}
+
+.dark-mode .academy-title p {
+  color: #94a3b8;
+}
+
+.dark-mode .search-box {
+  background: #132238;
+  border-color: #243550;
+}
+
+.dark-mode .search-box input {
+  color: #f8fafc;
+}
+
+.dark-mode .search-box input::placeholder {
+  color: #64748b;
+}
+
+.dark-mode .search-box button {
+  color: #cbd5e1;
+}
+
+.dark-mode .tool-btn {
+  background: #132238;
+  border-color: #243550;
+  color: #cbd5e1;
+}
+
+.dark-mode .tool-btn:hover {
+  background: #1c2e4a;
+  color: #ffffff;
+}
+
+.dark-mode .language-select {
+  background: #132238;
+  border-color: #243550;
+  color: #f8fafc;
+}
+
+.dark-mode .main-nav {
+  background: #070e1a;
+  border-bottom-color: #a88430;
+}
+
+.dark-mode .fir-services,
+.dark-mode .murder-website {
+  background: #0a1322;
+  border-top-color: #1a2a44;
+}
+
+.dark-mode .services-heading h2 {
+  color: #ffffff;
+}
+
+.dark-mode .services-heading p {
+  color: #94a3b8;
+}
+
+.dark-mode .service-card {
+  background: #101e33;
+  border-color: #1a2d48;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+}
+
+.dark-mode .service-card h3 {
+  color: #f8fafc;
+}
+
+.dark-mode .service-card p {
+  color: #94a3b8;
+}
+
+.dark-mode .service-card button,
+.dark-mode .service-card a {
+  background: #162842;
+  border-color: #223758;
+  color: #e2e8f0;
+}
+
+.dark-mode .service-card button:hover,
+.dark-mode .service-card a:hover {
+  background: #2563eb;
+  color: #ffffff !important;
+  border-color: #2563eb;
+}
+
+/* ==========================================================================
+   RESPONSIVE DESIGN BREAKPOINTS
+   ========================================================================== */
+
+@media (max-width: 1200px) {
+  .services-grid {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 20px;
+  }
+}
+
+@media (max-width: 900px) {
+  .top-header {
+    padding: 14px 4%;
+    min-height: auto;
+  }
+
+  .academy-title h2 {
+    font-size: 16px;
+  }
+
+  .services-grid {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 18px;
+  }
+
+  .murder-options-grid {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 20px;
+  }
+
+  .welcome-section {
+    width: 80%;
+  }
+}
+
+@media (max-width: 768px) {
+  .mobile-menu-btn {
+    display: block;
+  }
+
+  .header-tools {
+    display: none;
+  }
+
+  .main-nav {
+    display: none;
+  }
+
+  .main-nav.nav-open {
+    display: block;
+  }
+
+  .nav-inner {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 12px 5%;
+  }
+
+  .nav-links {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+  }
+
+  .nav-links a,
+  .nav-link {
+    height: 46px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  }
+
+  .login-btn {
+    margin-top: 10px;
+    justify-content: center;
+  }
+
+  .home-content {
+    min-height: 420px;
+    padding: 50px 6%;
+  }
+
+  .welcome-section {
+    width: 100%;
+  }
+
+  .welcome-section h1 {
+    font-size: 32px;
+  }
+
+  .services-heading h2 {
+    font-size: 28px;
+  }
+}
+
+@media (max-width: 580px) {
+  .services-grid {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+
+  .murder-options-grid {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+
+  .government-logo img {
+    width: 44px;
+    height: 70px;
+  }
+
+  .academy-logo img {
+    width: 52px;
+    height: 70px;
+  }
+
+  .academy-title h2 {
+    font-size: 14px;
+  }
+
+  .academy-title p {
+    display: none;
+  }
+
+  .fir-services {
+    padding: 50px 5%;
+  }
+}

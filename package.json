@@ -1,0 +1,16 @@
+{
+  "name": "police-academy-portal",
+  "private": true,
+  "version": "1.0.0",
+  "description": "SVPNPA Police Academy Portal MERN stack workspace",
+  "scripts": {
+    "install:all": "npm --prefix frontend install && npm --prefix backend install",
+    "dev:frontend": "npm --prefix frontend run dev",
+    "dev:backend": "npm --prefix backend run dev",
+    "build:frontend": "npm --prefix frontend run build",
+    "start:backend": "npm --prefix backend start"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  }
+}
