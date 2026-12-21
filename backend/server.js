@@ -1,4 +1,5 @@
 
+import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 import express from "express";
@@ -132,6 +133,9 @@ const PORT = Number(process.env.PORT) || 5000;
 
 const startServer = async () => {
   try {
+    console.log(
+      `Starting backend (NODE_ENV=${process.env.NODE_ENV || "development"}, PORT=${PORT})...`
+    );
     await connectDB();
     await ensureSeedData();
 
@@ -144,8 +148,16 @@ const startServer = async () => {
   }
 };
 
-const currentFilePath = path.resolve(fileURLToPath(import.meta.url));
-const entryFilePath = process.argv[1] ? path.resolve(process.argv[1]) : "";
+function resolveRealPath(targetPath) {
+  try {
+    return fs.realpathSync(targetPath);
+  } catch {
+    return path.resolve(targetPath);
+  }
+}
+
+const currentFilePath = resolveRealPath(fileURLToPath(import.meta.url));
+const entryFilePath = process.argv[1] ? resolveRealPath(process.argv[1]) : "";
 const isMainModule =
   process.platform === "win32"
     ? currentFilePath.toLowerCase() === entryFilePath.toLowerCase()
