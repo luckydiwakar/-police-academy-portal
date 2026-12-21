@@ -943,7 +943,7 @@ function App() {
 
               <span>POLICE DIGITAL SERVICES</span>
 
-              <h2>Choice Cases Journey</h2>
+              <h2>Cases Journey</h2>
 
               <p>
                 Explore different criminal case studies and police
