@@ -2,7 +2,7 @@
 // Keeps case facts, FIR reference, 9 stages, 16 questions, and scoring keys.
 
 export const MATTERPORT_EMBED_URL =
-  "https://my.matterport.com/show/?m=TJSAAHMWLHZ&play=1";
+  "https://my.matterport.com/show/?m=TJSAAHMWLHZ&play=1&mt=0&brand=0&mls=1&title=0";
 
 // Correct FIR from the FIR module for Case 1 (shown in the Case Documents tab)
 export const CASE1_FIR = {

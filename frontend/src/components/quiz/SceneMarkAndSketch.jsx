@@ -11,6 +11,7 @@ import {
   Eye,
   Pencil,
   RotateCcw,
+  X,
 } from "lucide-react";
 import {
   MATTERPORT_EMBED_URL,
@@ -388,17 +389,24 @@ export function Q3SceneWorkspace({
   const [handLensOn, setHandLensOn] = useState(false);
   const [lensPos, setLensPos] = useState(null);
   const [activeMarkId, setActiveMarkId] = useState(marks[0]?.id || null);
+  const [inlinePopoverMarkId, setInlinePopoverMarkId] = useState(null);
+  const [matterportPinMode, setMatterportPinMode] = useState(false);
   const [panOffset, setPanOffset] = useState({ x: 0, y: 0 });
   const stageRef = useRef(null);
+  const matterportOverlayRef = useRef(null);
 
   const selectArea = (areaId) => {
     setActiveArea(areaId);
     setZoom(1);
     setPanOffset({ x: 0, y: 0 });
+    setInlinePopoverMarkId(null);
     onVisitArea?.(areaId);
   };
 
   const activeMark = marks.find((m) => m.id === activeMarkId) || null;
+  const inlinePopoverMark =
+    marks.find((m) => m.id === inlinePopoverMarkId && m.area === activeArea) ||
+    null;
 
   const createMarkAt = (area, x, y, fromMatterport = false) => {
     if (isSubmitted || readOnly) return;
@@ -421,6 +429,33 @@ export function Q3SceneWorkspace({
     };
     onChangeMarks([...marks, newMark]);
     setActiveMarkId(newMark.id);
+    setInlinePopoverMarkId(newMark.id);
+  };
+
+  const handleMatterportOverlayClick = (e) => {
+    if (
+      isSubmitted ||
+      readOnly ||
+      !matterportPinMode ||
+      !matterportOverlayRef.current
+    ) {
+      return;
+    }
+    const rect = matterportOverlayRef.current.getBoundingClientRect();
+    const xPct = Math.max(
+      4,
+      Math.min(96, ((e.clientX - rect.left) / rect.width) * 100)
+    );
+    const yPct = Math.max(
+      6,
+      Math.min(94, ((e.clientY - rect.top) / rect.height) * 100)
+    );
+    createMarkAt(
+      activeArea,
+      Number(xPct.toFixed(1)),
+      Number(yPct.toFixed(1)),
+      true
+    );
   };
 
   const handleSceneClick = (e) => {
@@ -512,9 +547,153 @@ export function Q3SceneWorkspace({
     if (activeMarkId === markId) {
       setActiveMarkId(remaining[0]?.id || null);
     }
+    if (inlinePopoverMarkId === markId) {
+      setInlinePopoverMarkId(null);
+    }
   };
 
   const areaMarks = marks.filter((m) => m.area === activeArea);
+
+  const renderInlinePopover = (mark) => {
+    if (!mark) return null;
+    const rawX = mark.x ?? 50;
+    const rawY = mark.y ?? 50;
+    const clampedX = Math.max(26, Math.min(74, rawX));
+    const showBelow = rawY < 52;
+    const clampedY = showBelow
+      ? Math.min(46, Math.max(8, rawY))
+      : Math.max(54, Math.min(92, rawY));
+    const activeAreaShort =
+      SCENE_AREAS.find((a) => a.id === mark.area)?.shortName || mark.area;
+
+    return (
+      <div
+        className={`mark-inline-popover ${showBelow ? "below" : "above"}`}
+        style={{ left: `${clampedX}%`, top: `${clampedY}%` }}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="mark-inline-header">
+          <span>
+            Mark #{mark.markNumber} · {activeAreaShort}
+          </span>
+          <button
+            type="button"
+            className="mark-inline-close"
+            onClick={() => setInlinePopoverMarkId(null)}
+            aria-label="Close note"
+          >
+            <X size={14} />
+          </button>
+        </div>
+
+        <label className="mark-inline-label" htmlFor={`inline-desc-${mark.id}`}>
+          What do you see?
+        </label>
+        <textarea
+          id={`inline-desc-${mark.id}`}
+          rows={2}
+          autoFocus
+          disabled={isSubmitted || readOnly}
+          value={mark.description}
+          onChange={(e) =>
+            updateMarkField(mark.id, { description: e.target.value })
+          }
+          placeholder="Type what you observe here..."
+        />
+
+        <label className="mark-inline-label" htmlFor={`inline-imp-${mark.id}`}>
+          Why is it important?
+        </label>
+        <input
+          id={`inline-imp-${mark.id}`}
+          type="text"
+          disabled={isSubmitted || readOnly}
+          value={mark.importance}
+          onChange={(e) =>
+            updateMarkField(mark.id, { importance: e.target.value })
+          }
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              setInlinePopoverMarkId(null);
+            }
+          }}
+          placeholder="Relevance to the case..."
+        />
+
+        <div className="mark-inline-footer">
+          <span>Click Fix Text Here or click elsewhere to add next pin</span>
+          <button
+            type="button"
+            className="mark-inline-done"
+            onClick={() => setInlinePopoverMarkId(null)}
+          >
+            Fix Text Here
+          </button>
+        </div>
+      </div>
+    );
+  };
+
+  const renderScenePins = () => (
+    <>
+      {areaMarks.map((m) => {
+        const isActive = activeMarkId === m.id;
+        const isEditingInline = inlinePopoverMarkId === m.id;
+        const pinnedText =
+          String(m.description || "").trim() ||
+          String(m.importance || "").trim();
+        const exhibitLabel = [m.exhibitNo, m.liftExhibitNo]
+          .filter(Boolean)
+          .join(" / ");
+
+        return (
+          <div
+            key={m.id}
+            className={`scene-pin-anchor ${isActive ? "is-active" : ""}`}
+            style={{ left: `${m.x}%`, top: `${m.y}%` }}
+          >
+            <button
+              type="button"
+              className={`scene-pin matterport-blue-pin ${isActive ? "active-pin" : ""
+                }`}
+              onClick={(e) => {
+                e.stopPropagation();
+                setActiveMarkId(m.id);
+                setInlinePopoverMarkId((prev) =>
+                  prev === m.id ? null : m.id
+                );
+              }}
+              title={`Mark #${m.markNumber} — Click to type/edit text`}
+            >
+              {m.markNumber}
+            </button>
+
+            {!isEditingInline && pinnedText && (
+              <button
+                type="button"
+                className={`pin-fixed-callout ${(m.x ?? 50) > 68 ? "align-right" : ""
+                  } ${(m.y ?? 50) > 78 ? "above-pin" : ""}`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setActiveMarkId(m.id);
+                  setInlinePopoverMarkId(m.id);
+                }}
+                title="Click to edit pinned text"
+              >
+                <span className="pin-callout-text">{pinnedText}</span>
+                {exhibitLabel && (
+                  <span className="pin-callout-exhibit">{exhibitLabel}</span>
+                )}
+              </button>
+            )}
+          </div>
+        );
+      })}
+
+      {renderInlinePopover(inlinePopoverMark)}
+    </>
+  );
 
   return (
     <div className="q3-workspace">
@@ -570,22 +749,77 @@ export function Q3SceneWorkspace({
                   allow="autoplay; fullscreen; web-share; xr-spatial-tracking"
                   allowFullScreen
                 />
+
+                <div
+                  ref={matterportOverlayRef}
+                  className={`matterport-annotation-layer ${matterportPinMode ? "pin-mode-active" : ""
+                    }`}
+                  onClick={handleMatterportOverlayClick}
+                >
+                  {!isSubmitted && !readOnly && (
+                    <div
+                      className="matterport-hud-controls"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <button
+                        type="button"
+                        className={`matterport-hud-btn ${!matterportPinMode ? "active" : ""
+                          }`}
+                        onClick={() => setMatterportPinMode(false)}
+                      >
+                        <Box size={14} /> Explore 3D
+                      </button>
+                      <button
+                        type="button"
+                        className={`matterport-hud-btn ${matterportPinMode ? "active" : ""
+                          }`}
+                        onClick={() => setMatterportPinMode(true)}
+                      >
+                        <MapPin size={14} /> Drop Blue Pin &amp; Type
+                      </button>
+                    </div>
+                  )}
+
+                  {renderScenePins()}
+                </div>
               </div>
               {!isSubmitted && !readOnly && (
                 <div className="q3-matterport-bar">
                   <span>
-                    Explore all rooms inside the 3D tour. Drop pins on the{" "}
-                    <strong>Scene Views &amp; House Plan</strong> tab or log a
-                    mark for the active room here:
+                    {matterportPinMode ? (
+                      <>
+                        <strong>Pin &amp; Type Mode:</strong> Click anywhere on
+                        the 3D scene to drop a blue pin and type your note right
+                        there.
+                      </>
+                    ) : (
+                      <>
+                        Move freely in 3D, or switch to{" "}
+                        <strong>Drop Blue Pin &amp; Type</strong> to click any
+                        spot and type directly on the view.
+                      </>
+                    )}
                   </span>
-                  <button
-                    type="button"
-                    className="btn-secondary-sm"
-                    onClick={() => createMarkAt(activeArea, 50, 50, true)}
-                  >
-                    <MapPin size={14} /> Add Mark in{" "}
-                    {SCENE_AREAS.find((a) => a.id === activeArea)?.shortName}
-                  </button>
+                  <div className="q3-matterport-bar-actions">
+                    <button
+                      type="button"
+                      className="btn-secondary-sm"
+                      onClick={() => setMatterportPinMode((v) => !v)}
+                    >
+                      <Pencil size={14} />{" "}
+                      {matterportPinMode
+                        ? "Back to Explore 3D"
+                        : "Click View to Add Pin"}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-secondary-sm"
+                      onClick={() => createMarkAt(activeArea, 50, 50, true)}
+                    >
+                      <MapPin size={14} /> Add Mark in{" "}
+                      {SCENE_AREAS.find((a) => a.id === activeArea)?.shortName}
+                    </button>
+                  </div>
                 </div>
               )}
             </div>
@@ -655,22 +889,7 @@ export function Q3SceneWorkspace({
                   <AreaSceneSvg areaId={activeArea} />
 
                   {/* User-dropped pins stay in place at every zoom level */}
-                  {areaMarks.map((m) => (
-                    <button
-                      key={m.id}
-                      type="button"
-                      className={`scene-pin ${activeMarkId === m.id ? "active-pin" : ""
-                        }`}
-                      style={{ left: `${m.x}%`, top: `${m.y}%` }}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setActiveMarkId(m.id);
-                      }}
-                      title={`Mark #${m.markNumber}`}
-                    >
-                      {m.markNumber}
-                    </button>
-                  ))}
+                  {renderScenePins()}
 
                   {/* Feedback overlay after Q3 submission: green=found, grey=clutter */}
                   {isSubmitted && evaluation && (
@@ -887,7 +1106,8 @@ export function Q3SceneWorkspace({
                     onClick={() => {
                       setActiveArea(m.area);
                       setActiveMarkId(m.id);
-                      if (!m.fromMatterport) setViewMode("interactive");
+                      setInlinePopoverMarkId(m.id);
+                      setViewMode(m.fromMatterport ? "matterport" : "interactive");
                     }}
                   >
                     <td>

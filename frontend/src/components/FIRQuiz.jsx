@@ -18,20 +18,9 @@ const FIR_QUIZ_QUESTIONS = [
     id: "q1WitnessAnotherStation",
     number: 1,
     label: "Q1",
-    type: "choice",
-    question: "Would you like to witness the complaint at another police station?",
-    options: [
-      {
-        value: "Yes",
-        label: "Yes",
-        hint: "Record and forward under Zero FIR / inter-station jurisdiction.",
-      },
-      {
-        value: "No",
-        label: "No",
-        hint: "Proceed within the current police station jurisdiction.",
-      },
-    ],
+    type: "bns-input",
+    question: "What Would you do after having complint ? write your answer in box.",
+    placeholder: "Type your answer...",
   },
   {
     id: "q2BnsSection",
@@ -39,7 +28,7 @@ const FIR_QUIZ_QUESTIONS = [
     label: "Q2",
     type: "bns-input",
     question:
-      "Under which section of the BNS would you like to proceed with registering the FIR, if required?",
+      "Whether you like to conduct enquiry Justify",
     placeholder: "Type your answer...",
   },
   {
@@ -47,26 +36,7 @@ const FIR_QUIZ_QUESTIONS = [
     number: 3,
     label: "Q3",
     type: "choice",
-    question: "Whether it's cognizable offence or non-cognizable offence?",
-    options: [
-      {
-        value: "Cognizable Offence",
-        label: "Cognizable Offence",
-        hint: "Mandatory FIR registration under Section 173 BNSS.",
-      },
-      {
-        value: "Non-Cognizable Offence",
-        label: "Non-Cognizable Offence",
-        hint: "Non-Cognizable Report / Magistrate order under Section 174 BNSS.",
-      },
-    ],
-  },
-  {
-    id: "q4RequireAssistance",
-    number: 4,
-    label: "Q4",
-    type: "choice",
-    question: "Do you require assistance regarding FIR registration?",
+    question: "Whether it's cognizable offence or non-cognizable offence ",
     options: [
       {
         value: "Yes",
@@ -77,28 +47,20 @@ const FIR_QUIZ_QUESTIONS = [
         value: "No",
         label: "No",
         hint: "Proceed independently to the FIR registration form.",
+
       },
     ],
   },
   {
-    id: "q5ComplaintInquiry",
-    number: 5,
-    label: "Q5",
-    type: "choice",
-    question: "Writing like to complaint the inquiry – Yes/No",
-    options: [
-      {
-        value: "Yes",
-        label: "Yes",
-        hint: "Proceed with written complaint inquiry documentation.",
-      },
-      {
-        value: "No",
-        label: "No",
-        hint: "Do not initiate a written complaint inquiry.",
-      },
-    ],
+    id: "q4RequireAssistance",
+    number: 4,
+    label: "Q4",
+    type: "bns-input",
+    question: "Under what section BNSS you like to resistered?",
+    placeholder: "Type your answer...",
+
   },
+
 ];
 
 function formatElapsed(seconds = 0) {
@@ -272,9 +234,8 @@ function FIRQuiz({ onBack, onComplete, onProceedToFIR, onRetake }) {
                       key={q.id}
                       type="button"
                       disabled={!canJump}
-                      className={`fir-quiz-step-pill ${isCurrent ? "current" : ""} ${
-                        isAnswered ? "answered" : ""
-                      }`}
+                      className={`fir-quiz-step-pill ${isCurrent ? "current" : ""} ${isAnswered ? "answered" : ""
+                        }`}
                       onClick={() => {
                         if (canJump) {
                           setCurrentIdx(idx);
@@ -305,16 +266,17 @@ function FIRQuiz({ onBack, onComplete, onProceedToFIR, onRetake }) {
 
               {question.type === "bns-input" ? (
                 <div className="fir-quiz-bns-wrap">
-                  <label className="answer-label" htmlFor="fir-quiz-bns-input">
+                  <label className="answer-label" htmlFor={`fir-quiz-input-${question.id}`}>
                     Your Answer <span>* Required</span>
                   </label>
                   <input
-                    id="fir-quiz-bns-input"
+                    key={question.id}
+                    id={`fir-quiz-input-${question.id}`}
                     type="text"
                     className="fir-quiz-text-input"
-                    value={answers.q2BnsSection}
-                    onChange={(e) => setAnswer("q2BnsSection", e.target.value)}
-                    placeholder={question.placeholder}
+                    value={answers[question.id] || ""}
+                    onChange={(e) => setAnswer(question.id, e.target.value)}
+                    placeholder={question.placeholder || question.options?.[0]?.placeholder || "Type your answer..."}
                     maxLength={120}
                   />
                 </div>
