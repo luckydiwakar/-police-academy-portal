@@ -37,7 +37,7 @@ function MurderPage({
   const options = [
     {
       title: "FIR",
-      description: "Watch FIR training video and register Murder FIR records.",
+      description: "Watch FIR training video, complete the FIR quiz, and register Murder FIR records.",
       icon: FileText,
       page: "murder-fir",
       color: "card-blue"

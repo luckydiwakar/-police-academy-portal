@@ -278,6 +278,14 @@ function FIRForm({ onBack, onViewFIRs, quizResult, onSubmitSuccess }) {
       // ignore JSON parse error
     }
 
+    const bnsAnswer = String(quizResult?.answers?.q2BnsSection || "").trim();
+    if (bnsAnswer && bnsAnswer.toLowerCase() !== "not required") {
+      const cleanedSections = bnsAnswer.replace(/^bns\s+/i, "");
+      const next = { ...defaults, sections1: cleanedSections };
+      next.actsSections = buildActsSectionsSummary(next);
+      return next;
+    }
+
     return defaults;
   });
 
@@ -664,11 +672,27 @@ function FIRForm({ onBack, onViewFIRs, quizResult, onSubmitSuccess }) {
               <ShieldCheck size={22} />
             </div>
             <div>
-              <strong>Assessment Completed: Murder Investigation Case</strong>
-              <p>
-                Scored {quizResult.percentage}% in the written module assessment.
-                Proceeding with formal First Information Report (FIR) registration under Section 173 BNSS.
-              </p>
+              {quizResult.assessmentType === "fir-pre-quiz" && quizResult.answers ? (
+                <>
+                  <strong>FIR Pre-Registration Quiz Completed</strong>
+                  <p>
+                    Other PS Witness: {quizResult.answers.q1WitnessAnotherStation} · BNS Section:{" "}
+                    {quizResult.answers.q2BnsSection} · Offence:{" "}
+                    {quizResult.answers.q3OffenceCategory} · Assistance:{" "}
+                    {quizResult.answers.q4RequireAssistance} · Complaint Inquiry:{" "}
+                    {quizResult.answers.q5ComplaintInquiry}. Proceeding with formal FIR registration
+                    under Section 173 BNSS.
+                  </p>
+                </>
+              ) : (
+                <>
+                  <strong>Assessment Completed: Murder Investigation Case</strong>
+                  <p>
+                    Scored {quizResult.percentage}% in the written module assessment.
+                    Proceeding with formal First Information Report (FIR) registration under Section 173 BNSS.
+                  </p>
+                </>
+              )}
             </div>
             <span className="fir-status-tag">Verified</span>
           </div>

@@ -10,6 +10,7 @@ import NavbarAccountAction from "./components/NavbarAccountAction";
 import MurderPage from "./components/MurderPage";
 import TrainingVideo from "./components/TrainingVideo";
 import Quiz from "./components/Quiz";
+import FIRQuiz from "./components/FIRQuiz";
 import FIRForm from "./components/FIRForm";
 import ViewFIR from "./components/ViewFIR";
 
@@ -463,6 +464,13 @@ function App() {
     setActivePage("quiz");
   };
 
+  const openFIRQuiz = () => {
+    setPreviousPage(activePage);
+    setQuizResult(null);
+    savedQuizAttemptRef.current = false;
+    setActivePage("fir-quiz");
+  };
+
   const openQuizFromDashboard = () => {
     setPreviousPage("murder-soc");
     setQuizResult(null);
@@ -478,15 +486,17 @@ function App() {
 
     savedQuizAttemptRef.current = true;
     const activeTopic = trainingTopics[previousPage];
-    const assessmentName = activeTopic
-      ? `${activeTopic.title} Assessment`
-      : "SOC Module – Case 1 (Murder Investigation)";
+    const assessmentName =
+      result.assessmentName ||
+      (activeTopic
+        ? `${activeTopic.title} Assessment`
+        : "SOC Module – Case 1 (Murder Investigation)");
 
     axios
       .post(
         `${API_BASE}/results`,
         {
-          moduleSlug: previousPage || "murder",
+          moduleSlug: result.moduleSlug || previousPage || "murder",
           assessmentName,
           obtainedMarks: result.correct ?? 0,
           totalMarks: result.total ?? 16,
@@ -494,6 +504,7 @@ function App() {
           passed: Boolean(result.passed),
           stagesPassed: result.stagesPassed ?? 0,
           totalStages: result.totalStages ?? 0,
+          timeTakenSeconds: result.timeTakenSeconds ?? 0,
         },
         {
           headers: { Authorization: `Bearer ${authToken}` },
@@ -504,6 +515,22 @@ function App() {
         // Allow retry if network call failed
         savedQuizAttemptRef.current = false;
       });
+  };
+
+  const handleProceedToRegisterFIR = (result) => {
+    if (result) {
+      setQuizResult(result);
+    }
+    setViewFirOrigin("murder");
+    setPreviousPage("murder-fir");
+    setActivePage("fir-form");
+    setMenuOpen(false);
+    window.scrollTo(0, 0);
+  };
+
+  const handleRetakeFIRQuiz = () => {
+    savedQuizAttemptRef.current = false;
+    setQuizResult(null);
   };
 
   const handleFirSubmitted = (newRecord) => {
@@ -725,37 +752,37 @@ function App() {
           }
           onNext={
             activePage === "murder-fir"
-              ? () => openFIRForm(null)
+              ? openFIRQuiz
               : activePage === "murder-soc"
                 ? openQuiz
                 : null
           }
           nextTitle={
             activePage === "murder-fir"
-              ? "Next Step: Register FIR"
+              ? "Next Step: FIR Pre-Registration Quiz"
               : undefined
           }
           nextLockedText={
             activePage === "murder-fir"
-              ? "Complete at least 80% of this FIR training video to unlock Register FIR."
+              ? "Complete at least 80% of this FIR training video to unlock the FIR Pre-Registration Quiz."
               : undefined
           }
           nextUnlockedText={
             activePage === "murder-fir"
-              ? "Great job! You have completed the 80% learning threshold. You can now open Register FIR under Section 173 BNSS."
+              ? "Great job! You have completed the 80% learning threshold. Complete the 5-question FIR quiz to open Register FIR."
               : undefined
           }
           nextUnlockedButtonLabel={
-            activePage === "murder-fir" ? "Register FIR" : undefined
+            activePage === "murder-fir" ? "Start FIR Quiz" : undefined
           }
           nextLockedButtonLabel={
-            activePage === "murder-fir" ? "FIR Locked" : undefined
+            activePage === "murder-fir" ? "Quiz Locked" : undefined
           }
           statusUnlockedLabel={
-            activePage === "murder-fir" ? "FIR Unlocked" : undefined
+            activePage === "murder-fir" ? "Quiz Unlocked" : undefined
           }
           unlockTargetLabel={
-            activePage === "murder-fir" ? "Register FIR" : undefined
+            activePage === "murder-fir" ? "FIR Quiz" : undefined
           }
           onNavigateToFIR={() => openViewFIR()}
           authUser={authUser}
@@ -768,13 +795,24 @@ function App() {
         />
       )}
 
-      {/* QUIZ PAGE (SOC MODULE ONLY) */}
+      {/* QUIZ PAGE (SOC MODULE) */}
 
       {activePage === "quiz" && (
         <Quiz
           onBack={backToTraining}
           onComplete={handleQuizComplete}
           onWatchTrainingVideo={() => openTrainingVideoDirect("murder-soc")}
+        />
+      )}
+
+      {/* PRE-FIR QUIZ PAGE (AFTER FIR TRAINING VIDEO, BEFORE REGISTER FIR) */}
+
+      {activePage === "fir-quiz" && (
+        <FIRQuiz
+          onBack={backToTraining}
+          onComplete={handleQuizComplete}
+          onProceedToFIR={handleProceedToRegisterFIR}
+          onRetake={handleRetakeFIRQuiz}
         />
       )}
 
