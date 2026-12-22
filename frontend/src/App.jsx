@@ -90,6 +90,7 @@ function App() {
   const [selectedFIRNo, setSelectedFIRNo] = useState(null);
   const [viewFirOrigin, setViewFirOrigin] = useState("home");
   const [catalogVideos, setCatalogVideos] = useState([]);
+  const [catalogAssessments, setCatalogAssessments] = useState([]);
   const savedQuizAttemptRef = useRef(false);
 
   const loadTrainingCatalog = useCallback(() => {
@@ -102,6 +103,17 @@ function App() {
       })
       .catch(() => {
         // Fallback to static training topics cleanly when offline
+      });
+
+    axios
+      .get(`${API_BASE}/training/assessments`)
+      .then((res) => {
+        if (res.data?.success && Array.isArray(res.data.assessments)) {
+          setCatalogAssessments(res.data.assessments);
+        }
+      })
+      .catch(() => {
+        // Fallback to static built-in assessments when offline
       });
   }, []);
 
@@ -240,6 +252,24 @@ function App() {
     setPostAuthPage("profile");
     setActivePage("auth");
   }, []);
+
+  const firAssessment = useMemo(
+    () =>
+      catalogAssessments.find(
+        (a) => a.slug === "fir-pre-quiz" || a.isBuiltInFirQuiz
+      ) || null,
+    [catalogAssessments]
+  );
+
+  const socAssessment = useMemo(
+    () =>
+      catalogAssessments.find(
+        (a) => a.slug === "murder-soc-case-1" || a.isBuiltInCase1
+      ) || null,
+    [catalogAssessments]
+  );
+
+  const firQuizQuestionCount = firAssessment?.questions?.length || 4;
 
   // TRAINING TOPICS
 
@@ -433,6 +463,7 @@ function App() {
 
     // SOC card opens the 9-stage, 16-question SOC Module – Case 1 assessment directly
     if (slug === "murder-soc") {
+      loadTrainingCatalog();
       setPreviousPage("murder");
       setQuizResult(null);
       savedQuizAttemptRef.current = false;
@@ -458,6 +489,7 @@ function App() {
   // OPEN QUIZ
 
   const openQuiz = () => {
+    loadTrainingCatalog();
     setPreviousPage(activePage);
     setQuizResult(null);
     savedQuizAttemptRef.current = false;
@@ -465,6 +497,7 @@ function App() {
   };
 
   const openFIRQuiz = () => {
+    loadTrainingCatalog();
     setPreviousPage(activePage);
     setQuizResult(null);
     savedQuizAttemptRef.current = false;
@@ -472,10 +505,19 @@ function App() {
   };
 
   const openQuizFromDashboard = () => {
-    setPreviousPage("murder-soc");
+    loadTrainingCatalog();
+    setPreviousPage(activePage === "admin" ? "admin" : "murder-soc");
     setQuizResult(null);
     savedQuizAttemptRef.current = false;
     setActivePage("quiz");
+  };
+
+  const openFIRQuizFromDashboard = () => {
+    loadTrainingCatalog();
+    setPreviousPage(activePage === "admin" ? "admin" : "murder-fir");
+    setQuizResult(null);
+    savedQuizAttemptRef.current = false;
+    setActivePage("fir-quiz");
   };
 
   const handleQuizComplete = (result) => {
@@ -664,6 +706,7 @@ function App() {
             onOpenMurder={openMurderModule}
             onOpenTrainingVideo={(slug) => openTrainingVideoDirect(slug)}
             onOpenQuiz={openQuizFromDashboard}
+            onOpenFIRQuiz={openFIRQuizFromDashboard}
             onOpenFIRs={() => openViewFIR()}
             onCatalogUpdated={loadTrainingCatalog}
             onLogout={handleLogout}
@@ -769,7 +812,7 @@ function App() {
           }
           nextUnlockedText={
             activePage === "murder-fir"
-              ? "Great job! You have completed the 80% learning threshold. Complete the 5-question FIR quiz to open Register FIR."
+              ? `Great job! You have completed the 80% learning threshold. Complete the ${firQuizQuestionCount}-question FIR quiz to open Register FIR.`
               : undefined
           }
           nextUnlockedButtonLabel={
@@ -802,6 +845,7 @@ function App() {
           onBack={backToTraining}
           onComplete={handleQuizComplete}
           onWatchTrainingVideo={() => openTrainingVideoDirect("murder-soc")}
+          assessmentData={socAssessment}
         />
       )}
 
@@ -813,6 +857,7 @@ function App() {
           onComplete={handleQuizComplete}
           onProceedToFIR={handleProceedToRegisterFIR}
           onRetake={handleRetakeFIRQuiz}
+          assessmentData={firAssessment}
         />
       )}
 

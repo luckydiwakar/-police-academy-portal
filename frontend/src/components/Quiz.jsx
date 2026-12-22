@@ -25,6 +25,7 @@ import {
   buildInitialQ6Rows,
   buildInitialSeizureMemo,
   computeStageResults,
+  evaluateChoiceOrShortQuestion,
   evaluateFreeTextQuestion,
   evaluateQ10BodyMarks,
   evaluateQ11Form72,
@@ -55,6 +56,99 @@ import {
 import "./Quiz.css";
 
 const STORAGE_KEY = "svpnpa_case1_soc_quiz_v1";
+
+function normalizeSocChoiceOptions(options) {
+  if (!Array.isArray(options)) return [];
+  return options
+    .map((opt) => {
+      if (opt && typeof opt === "object") {
+        const label = String(opt.label ?? opt.value ?? "").trim();
+        const value = String(opt.value ?? opt.label ?? "").trim();
+        return {
+          value: value || label,
+          label: label || value,
+          hint: String(opt.hint ?? "").trim(),
+        };
+      }
+      const text = String(opt || "").trim();
+      return { value: text, label: text, hint: "" };
+    })
+    .filter((opt) => opt.value && opt.label);
+}
+
+function buildActiveSocQuestions(assessmentData) {
+  const dbQuestions = assessmentData?.questions;
+  if (!Array.isArray(dbQuestions) || dbQuestions.length === 0) {
+    return QUESTIONS;
+  }
+
+  const builtInMap = new Map(QUESTIONS.map((q) => [q.id, q]));
+
+  return dbQuestions.map((dbQ, idx) => {
+    const qId = String(dbQ.questionId || `Q${idx + 1}`);
+    const baseQ = builtInMap.get(qId);
+    const answerType = String(
+      dbQ.questionType || baseQ?.answerType || "free_text"
+    ).trim();
+
+    return {
+      id: qId,
+      number: idx + 1,
+      stageId: Number(dbQ.stageId) || baseQ?.stageId || 1,
+      stageTitle: String(
+        dbQ.stageName || baseQ?.stageTitle || "Investigation Stage"
+      ),
+      title: String(dbQ.title || baseQ?.title || dbQ.label || qId),
+      answerType,
+      probationerSees:
+        dbQ.probationerSees !== undefined && dbQ.probationerSees !== ""
+          ? dbQ.probationerSees
+          : baseQ?.probationerSees || "",
+      questionText: String(dbQ.prompt || baseQ?.questionText || ""),
+      dataCarriedForward:
+        dbQ.dataCarriedForward !== undefined && dbQ.dataCarriedForward !== ""
+          ? dbQ.dataCarriedForward
+          : baseQ?.dataCarriedForward || "",
+      noteOnScreen:
+        dbQ.noteOnScreen !== undefined && dbQ.noteOnScreen !== ""
+          ? dbQ.noteOnScreen
+          : baseQ?.noteOnScreen || "",
+      placeholder: String(dbQ.placeholder || "Type your answer..."),
+      options: normalizeSocChoiceOptions(dbQ.options),
+      correctAnswer: String(dbQ.correctAnswer || ""),
+      idealPoints:
+        Array.isArray(dbQ.idealPoints) && dbQ.idealPoints.length > 0
+          ? dbQ.idealPoints
+          : baseQ?.idealPoints || [],
+      subQuestions:
+        Array.isArray(dbQ.subQuestions) && dbQ.subQuestions.length > 0
+          ? dbQ.subQuestions
+          : baseQ?.subQuestions || [],
+    };
+  });
+}
+
+function buildActiveSocStages(activeQuestions) {
+  const stageFallbackTitles = new Map(STAGES.map((s) => [s.id, s.title]));
+  const grouped = new Map();
+
+  for (const q of activeQuestions) {
+    const sId = Number(q.stageId) || 1;
+    if (!grouped.has(sId)) {
+      grouped.set(sId, {
+        id: sId,
+        title:
+          q.stageTitle ||
+          stageFallbackTitles.get(sId) ||
+          `Stage ${sId}`,
+        questions: [],
+      });
+    }
+    grouped.get(sId).questions.push(q.id);
+  }
+
+  return Array.from(grouped.values()).sort((a, b) => a.id - b.id);
+}
 
 function getInitialQuizState() {
   try {
@@ -96,7 +190,7 @@ function getInitialQuizState() {
   };
 }
 
-function Quiz({ onBack, onComplete, onWatchTrainingVideo }) {
+function Quiz({ onBack, onComplete, onWatchTrainingVideo, assessmentData }) {
   const [state, setState] = useState(getInitialQuizState);
   const [error, setError] = useState("");
   const [unvisitedWarning, setUnvisitedWarning] = useState(null);
@@ -148,9 +242,24 @@ function Quiz({ onBack, onComplete, onWatchTrainingVideo }) {
     };
   }, [state.submittedAll]);
 
-  const totalQuestions = QUESTIONS.length;
-  const currentIdx = state.currentQuestionIdx;
-  const question = QUESTIONS[currentIdx];
+  const activeQuestions = useMemo(
+    () => buildActiveSocQuestions(assessmentData),
+    [assessmentData]
+  );
+  const activeStages = useMemo(
+    () => buildActiveSocStages(activeQuestions),
+    [activeQuestions]
+  );
+  const assessmentTitle =
+    assessmentData?.assessmentName || "SOC Module — Case 1 Assessment";
+  const passingPct = Number(assessmentData?.passingPercentage) || 60;
+
+  const totalQuestions = activeQuestions.length;
+  const currentIdx = Math.min(
+    state.currentQuestionIdx || 0,
+    Math.max(0, totalQuestions - 1)
+  );
+  const question = activeQuestions[currentIdx];
 
   // Derived carried-forward defaults when entering Q6, Q8, or Q11 for the first time
   const activeQ6Rows = useMemo(() => {
@@ -169,24 +278,25 @@ function Quiz({ onBack, onComplete, onWatchTrainingVideo }) {
   }, [state.q11Form, state.q10BodyMarks]);
 
   const stageResults = useMemo(
-    () => computeStageResults(state.evaluations),
-    [state.evaluations]
+    () => computeStageResults(state.evaluations, activeStages),
+    [state.evaluations, activeStages]
   );
 
   const passedStagesCount = stageResults.filter((s) => s.passed).length;
-  const passedQuestionsCount = Object.values(state.evaluations).filter(
-    (e) => e?.passed
+  const passedQuestionsCount = activeQuestions.filter(
+    (q) => state.evaluations[q.id]?.passed
   ).length;
   const overallPercentage =
     totalQuestions > 0
       ? Math.round((passedQuestionsCount / totalQuestions) * 100)
       : 0;
   const overallPassed =
-    passedStagesCount === STAGES.length && overallPercentage >= 60;
+    passedStagesCount === activeStages.length && overallPercentage >= passingPct;
 
   useEffect(() => {
     if (!state.submittedAll) return;
     onCompleteRef.current?.({
+      assessmentName: assessmentTitle,
       total: totalQuestions,
       correct: passedQuestionsCount,
       wrong: totalQuestions - passedQuestionsCount,
@@ -194,15 +304,17 @@ function Quiz({ onBack, onComplete, onWatchTrainingVideo }) {
       percentage: overallPercentage,
       passed: overallPassed,
       stagesPassed: passedStagesCount,
-      totalStages: STAGES.length,
+      totalStages: activeStages.length,
     });
   }, [
     state.submittedAll,
+    assessmentTitle,
     totalQuestions,
     passedQuestionsCount,
     overallPercentage,
     overallPassed,
     passedStagesCount,
+    activeStages.length,
   ]);
 
   const formatElapsed = (seconds) => {
@@ -225,14 +337,18 @@ function Quiz({ onBack, onComplete, onWatchTrainingVideo }) {
         ...extraUpdates,
         checkedQuestions: { ...prev.checkedQuestions, [question.id]: true },
         currentQuestionIdx: isLast
-          ? prev.currentQuestionIdx
-          : prev.currentQuestionIdx + 1,
+          ? currentIdx
+          : currentIdx + 1,
         submittedAll: isLast ? true : prev.submittedAll,
       }));
       window.scrollTo({ top: 0, behavior: "smooth" });
     };
 
-    if (question.answerType === "free_text" || question.answerType === "panchanama") {
+    if (
+      question.answerType === "free_text" ||
+      question.answerType === "panchanama" ||
+      question.answerType === "descriptive"
+    ) {
       const text = state.freeTextAnswers[question.id] || "";
       if (!text.trim()) {
         setError("Please type your response before continuing.");
@@ -253,7 +369,28 @@ function Quiz({ onBack, onComplete, onWatchTrainingVideo }) {
       return;
     }
 
-    if (question.id === "Q3") {
+    if (
+      question.answerType === "choice" ||
+      question.answerType === "mcq" ||
+      question.answerType === "bns-input"
+    ) {
+      const val = String(state.freeTextAnswers[question.id] || "").trim();
+      if (!val) {
+        setError(
+          question.answerType === "bns-input"
+            ? "Please enter your answer before continuing."
+            : "Please select an option before continuing."
+        );
+        return;
+      }
+      const evaluation = evaluateChoiceOrShortQuestion(question, val);
+      advanceWith({
+        evaluations: { ...state.evaluations, [question.id]: evaluation },
+      });
+      return;
+    }
+
+    if (question.id === "Q3" || question.answerType === "scene_marking") {
       if (state.q3Marks.length === 0) {
         setError(
           "Please mark at least one item in the scene and fill in its card before continuing."
@@ -279,44 +416,44 @@ function Quiz({ onBack, onComplete, onWatchTrainingVideo }) {
       return;
     }
 
-    if (question.id === "Q5") {
+    if (question.id === "Q5" || question.answerType === "rough_sketch") {
       const evaluation = evaluateQ5Sketch(state.q5Sketch, state.q3Marks);
       advanceWith({
-        evaluations: { ...state.evaluations, Q5: evaluation },
+        evaluations: { ...state.evaluations, [question.id]: evaluation },
       });
       return;
     }
 
-    if (question.id === "Q6") {
+    if (question.id === "Q6" || question.answerType === "collection_table") {
       const evaluation = evaluateQ6Collection(activeQ6Rows, state.q6Checklist);
       advanceWith({
         q6Rows: activeQ6Rows,
         q8Memo: state.checkedQuestions.Q8
           ? state.q8Memo
           : buildInitialSeizureMemo(activeQ6Rows),
-        evaluations: { ...state.evaluations, Q6: evaluation },
+        evaluations: { ...state.evaluations, [question.id]: evaluation },
       });
       return;
     }
 
-    if (question.id === "Q7") {
+    if (question.id === "Q7" || question.answerType === "sub_questions") {
       const anyFilled = Object.values(state.q7Answers || {}).some((v) =>
         String(v || "").trim()
       );
       if (!anyFilled) {
-        setError("Please answer the sub-questions (a–f) before continuing.");
+        setError("Please answer the sub-questions before continuing.");
         return;
       }
       const evaluation = evaluateQ7SubQuestions(question, state.q7Answers);
       advanceWith({
-        evaluations: { ...state.evaluations, Q7: evaluation },
+        evaluations: { ...state.evaluations, [question.id]: evaluation },
       });
       return;
     }
 
-    if (question.id === "Q8") {
+    if (question.id === "Q8" || question.answerType === "seizure_memo_review") {
       const evaluation = {
-        questionId: "Q8",
+        questionId: question.id,
         answered: true,
         pointsCovered: [
           {
@@ -333,12 +470,12 @@ function Quiz({ onBack, onComplete, onWatchTrainingVideo }) {
       };
       advanceWith({
         q8Memo: activeQ8Memo,
-        evaluations: { ...state.evaluations, Q8: evaluation },
+        evaluations: { ...state.evaluations, [question.id]: evaluation },
       });
       return;
     }
 
-    if (question.id === "Q10") {
+    if (question.id === "Q10" || question.answerType === "body_marking") {
       if (!state.q10WarningAccepted) {
         setError("Please acknowledge the clinical examination notice first.");
         return;
@@ -354,21 +491,21 @@ function Quiz({ onBack, onComplete, onWatchTrainingVideo }) {
         q11Form: state.checkedQuestions.Q11
           ? state.q11Form
           : buildInitialForm72(state.q10BodyMarks),
-        evaluations: { ...state.evaluations, Q10: evaluation },
+        evaluations: { ...state.evaluations, [question.id]: evaluation },
       });
       return;
     }
 
-    if (question.id === "Q11") {
+    if (question.id === "Q11" || question.answerType === "inquest_form") {
       const evaluation = evaluateQ11Form72(activeQ11Form);
       advanceWith({
         q11Form: activeQ11Form,
-        evaluations: { ...state.evaluations, Q11: evaluation },
+        evaluations: { ...state.evaluations, [question.id]: evaluation },
       });
       return;
     }
 
-    if (question.id === "Q14") {
+    if (question.id === "Q14" || question.answerType === "dialogue") {
       const d = state.q14Dialogue;
       if (!d?.initialAnswer?.trim()) {
         setError("Please enter your initial conclusions first.");
@@ -376,17 +513,35 @@ function Quiz({ onBack, onComplete, onWatchTrainingVideo }) {
       }
       const evaluation = evaluateQ14Dialogue(d);
       advanceWith({
-        evaluations: { ...state.evaluations, Q14: evaluation },
+        evaluations: { ...state.evaluations, [question.id]: evaluation },
       });
       return;
     }
 
-    if (question.id === "Q16") {
+    if (question.id === "Q16" || question.answerType === "letter_of_advice") {
       const evaluation = evaluateQ16LetterOfAdvice(state.q16Letter);
       advanceWith({
-        evaluations: { ...state.evaluations, Q16: evaluation },
+        evaluations: { ...state.evaluations, [question.id]: evaluation },
       });
+      return;
     }
+
+    // Fallback for any other custom interactive type
+    advanceWith({
+      evaluations: {
+        ...state.evaluations,
+        [question.id]: {
+          questionId: question.id,
+          answered: true,
+          pointsCovered: [],
+          pointsMissed: [],
+          criticalViolations: [],
+          extraFlaggedToFaculty: [],
+          passed: true,
+          scorePercent: 100,
+        },
+      },
+    });
   };
 
   const goPrevious = () => {
@@ -450,7 +605,7 @@ function Quiz({ onBack, onComplete, onWatchTrainingVideo }) {
 
         <div className="quiz-header-title">
           <ClipboardList size={21} />
-          <span>SOC Module — Case 1 Assessment</span>
+          <span>{assessmentTitle}</span>
         </div>
 
         <span className="quiz-header-label">SVPNPA</span>
@@ -464,7 +619,7 @@ function Quiz({ onBack, onComplete, onWatchTrainingVideo }) {
                 SCENE OF CRIME (SOC) MODULE · CASE 1 · ROLE: IO
               </span>
 
-              <h1>Investigation Assessment (Q1–Q16)</h1>
+              <h1>Investigation Assessment (Q1–Q{totalQuestions})</h1>
 
               <p>
                 Act as the Investigating Officer. Complete each stage in
@@ -519,7 +674,7 @@ function Quiz({ onBack, onComplete, onWatchTrainingVideo }) {
             <div className="quiz-progress-card">
               <div className="quiz-progress-info">
                 <span>
-                  Stage {question.stageId} of {STAGES.length}:{" "}
+                  Stage {question.stageId} of {activeStages.length}:{" "}
                   <strong>{question.stageTitle}</strong> · Question{" "}
                   {question.number} of {totalQuestions}
                 </span>
@@ -538,7 +693,7 @@ function Quiz({ onBack, onComplete, onWatchTrainingVideo }) {
               </div>
 
               <div className="stage-pills-strip">
-                {STAGES.map((st) => {
+                {activeStages.map((st) => {
                   const isActive = st.id === question.stageId;
                   const stEval = stageResults.find((r) => r.id === st.id);
                   const allChecked = st.questions.every(
@@ -576,19 +731,23 @@ function Quiz({ onBack, onComplete, onWatchTrainingVideo }) {
                 </div>
               </div>
 
-              <div className="probationer-sees-bar">
-                <FolderOpen size={15} />
-                <span>
-                  <strong>Probationer sees:</strong> {question.probationerSees}
-                </span>
-              </div>
+              {question.probationerSees && (
+                <div className="probationer-sees-bar">
+                  <FolderOpen size={15} />
+                  <span>
+                    <strong>Probationer sees:</strong> {question.probationerSees}
+                  </span>
+                </div>
+              )}
 
               <h2>{question.questionText}</h2>
 
               {/* Question-Specific Interactive Workspaces */}
-              {question.id === "Q2" && <Q2FrontHousePreview />}
+              {question.id === "Q2" && question.answerType === "free_text" && (
+                <Q2FrontHousePreview />
+              )}
 
-              {question.id === "Q3" && (
+              {question.answerType === "scene_marking" && (
                 <Q3SceneWorkspace
                   marks={state.q3Marks}
                   onChangeMarks={(nextMarks) =>
@@ -614,7 +773,7 @@ function Quiz({ onBack, onComplete, onWatchTrainingVideo }) {
                 />
               )}
 
-              {question.id === "Q4" && (
+              {question.id === "Q4" && question.answerType === "free_text" && (
                 <div className="q4-scene-ref-wrap">
                   <button
                     type="button"
@@ -644,7 +803,7 @@ function Quiz({ onBack, onComplete, onWatchTrainingVideo }) {
                 </div>
               )}
 
-              {question.id === "Q5" && (
+              {question.answerType === "rough_sketch" && (
                 <Q5RoughSketch
                   sketchState={state.q5Sketch}
                   onChangeSketch={(nextSketch) =>
@@ -655,7 +814,7 @@ function Quiz({ onBack, onComplete, onWatchTrainingVideo }) {
                 />
               )}
 
-              {question.id === "Q6" && (
+              {question.answerType === "collection_table" && (
                 <Q6CollectionRecord
                   rows={activeQ6Rows}
                   onChangeRows={(nextRows) =>
@@ -672,7 +831,7 @@ function Quiz({ onBack, onComplete, onWatchTrainingVideo }) {
                 />
               )}
 
-              {question.id === "Q7" && (
+              {question.answerType === "sub_questions" && (
                 <Q7SeizureProcedure
                   question={question}
                   subAnswers={state.q7Answers}
@@ -683,7 +842,7 @@ function Quiz({ onBack, onComplete, onWatchTrainingVideo }) {
                 />
               )}
 
-              {question.id === "Q8" && (
+              {question.answerType === "seizure_memo_review" && (
                 <Q8SeizureMemoReview
                   memo={activeQ8Memo}
                   onChangeMemo={(nextMemo) =>
@@ -693,7 +852,7 @@ function Quiz({ onBack, onComplete, onWatchTrainingVideo }) {
                 />
               )}
 
-              {question.id === "Q10" && (
+              {question.answerType === "body_marking" && (
                 <Q10BodyMarking
                   warningAccepted={state.q10WarningAccepted}
                   onAcceptWarning={() =>
@@ -710,7 +869,7 @@ function Quiz({ onBack, onComplete, onWatchTrainingVideo }) {
                 />
               )}
 
-              {question.id === "Q11" && (
+              {question.answerType === "inquest_form" && (
                 <Q11InquestReportForm
                   form={activeQ11Form}
                   onChangeForm={(nextForm) =>
@@ -720,7 +879,7 @@ function Quiz({ onBack, onComplete, onWatchTrainingVideo }) {
                 />
               )}
 
-              {question.id === "Q14" && (
+              {question.answerType === "dialogue" && (
                 <Q14ConclusionsDialogue
                   dialogueState={state.q14Dialogue}
                   onChangeDialogue={(nextD) =>
@@ -730,7 +889,7 @@ function Quiz({ onBack, onComplete, onWatchTrainingVideo }) {
                 />
               )}
 
-              {question.id === "Q16" && (
+              {question.answerType === "letter_of_advice" && (
                 <Q16LetterOfAdvice
                   letter={state.q16Letter}
                   onChangeLetter={(nextL) =>
@@ -740,9 +899,93 @@ function Quiz({ onBack, onComplete, onWatchTrainingVideo }) {
                 />
               )}
 
+              {/* Short Input Answer Box (Admin-configured) */}
+              {question.answerType === "bns-input" && (
+                <div className="fir-quiz-bns-wrap">
+                  <label
+                    className="answer-label"
+                    htmlFor={`soc-quiz-input-${question.id}`}
+                  >
+                    Your Answer <span>* Required</span>
+                  </label>
+                  <input
+                    key={question.id}
+                    id={`soc-quiz-input-${question.id}`}
+                    type="text"
+                    className="fir-quiz-text-input"
+                    disabled={state.submittedAll}
+                    value={state.freeTextAnswers[question.id] || ""}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setState((prev) => ({
+                        ...prev,
+                        freeTextAnswers: {
+                          ...prev.freeTextAnswers,
+                          [question.id]: val,
+                        },
+                      }));
+                      setError("");
+                    }}
+                    placeholder={question.placeholder || "Type your answer..."}
+                    maxLength={240}
+                  />
+                </div>
+              )}
+
+              {/* Multiple Choice Radio Cards (Admin-configured) */}
+              {(question.answerType === "choice" ||
+                question.answerType === "mcq") && (
+                <div
+                  className="fir-quiz-options"
+                  role="radiogroup"
+                  aria-label={question.questionText}
+                >
+                  {(question.options || []).map((opt) => {
+                    const selected =
+                      state.freeTextAnswers[question.id] === opt.value;
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        role="radio"
+                        disabled={state.submittedAll}
+                        aria-checked={selected}
+                        className={`fir-quiz-option-card ${selected ? "selected" : ""}`}
+                        onClick={() => {
+                          setState((prev) => ({
+                            ...prev,
+                            freeTextAnswers: {
+                              ...prev.freeTextAnswers,
+                              [question.id]: opt.value,
+                            },
+                          }));
+                          setError("");
+                        }}
+                      >
+                        <span className="fir-quiz-option-radio" aria-hidden="true">
+                          {selected && <span className="fir-quiz-option-dot" />}
+                        </span>
+                        <div className="fir-quiz-option-text">
+                          <strong>{opt.label}</strong>
+                          {opt.hint && <span>{opt.hint}</span>}
+                        </div>
+                        {selected && (
+                          <CheckCircle
+                            size={19}
+                            className="fir-quiz-option-check"
+                            aria-hidden="true"
+                          />
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
               {/* Free Text / Panchanama Answer Box */}
               {(question.answerType === "free_text" ||
-                question.answerType === "panchanama") && (
+                question.answerType === "panchanama" ||
+                question.answerType === "descriptive") && (
                   <>
                     <label className="answer-label">
                       {question.answerType === "panchanama"
@@ -845,7 +1088,7 @@ function Quiz({ onBack, onComplete, onWatchTrainingVideo }) {
             </section>
 
             <p className="quiz-note">
-              SOC Module Case 1 (Stages 1–9, Q1–Q16) · Critical point failures
+              SOC Module Case 1 (Stages 1–{activeStages.length}, Q1–Q{totalQuestions}) · Critical point failures
               prevent stage pass · Unmatched observations flagged to faculty
             </p>
           </>
@@ -880,7 +1123,7 @@ function Quiz({ onBack, onComplete, onWatchTrainingVideo }) {
             <div className="result-percentage">
               <strong>{overallPercentage}%</strong>
               <span>
-                {passedStagesCount}/{STAGES.length} Stages Passed
+                {passedStagesCount}/{activeStages.length} Stages Passed
               </span>
             </div>
 
@@ -893,7 +1136,7 @@ function Quiz({ onBack, onComplete, onWatchTrainingVideo }) {
 
               <div className="result-stat wrong-stat">
                 <XCircle size={23} />
-                <strong>{STAGES.length - passedStagesCount}</strong>
+                <strong>{activeStages.length - passedStagesCount}</strong>
                 <span>Stages Not Passed</span>
               </div>
 
@@ -908,7 +1151,7 @@ function Quiz({ onBack, onComplete, onWatchTrainingVideo }) {
               className={`result-status ${overallPassed ? "pass" : "fail"}`}
             >
               {overallPassed ? "ALL STAGES PASSED" : "STAGE REVIEW REQUIRED"}
-              <span>All 9 stages &amp; critical checks required</span>
+              <span>All {activeStages.length} stages &amp; critical checks required</span>
             </div>
 
             <div className="review-heading">

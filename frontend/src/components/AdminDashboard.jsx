@@ -15,6 +15,7 @@ import {
   PlayCircle,
   Plus,
   RefreshCw,
+  RotateCcw,
   Search,
   ShieldCheck,
   SunMoon,
@@ -26,6 +27,12 @@ import {
   XCircle,
 } from "lucide-react";
 import { API_BASE } from "../config/api";
+import AdminQuizEditorModal from "./admin/AdminQuizEditorModal";
+import {
+  buildNewQuestionRow,
+  mapAssessmentToEditorForm,
+  serializeQuizFormForApi,
+} from "./admin/quizEditorUtils";
 import "./AdminDashboard.css";
 
 function formatDate(dateInput) {
@@ -50,6 +57,7 @@ function AdminDashboard({
   onOpenMurder,
   onOpenTrainingVideo,
   onOpenQuiz,
+  onOpenFIRQuiz,
   onOpenFIRs,
   onCatalogUpdated,
   onLogout,
@@ -91,7 +99,13 @@ function AdminDashboard({
   // Assessment / Quiz Modal State
   const [quizModalOpen, setQuizModalOpen] = useState(false);
   const [editingQuizId, setEditingQuizId] = useState(null);
+  const [quizExpandedMap, setQuizExpandedMap] = useState({});
+  const [quizSaving, setQuizSaving] = useState(false);
   const [quizForm, setQuizForm] = useState({
+    slug: "",
+    quizKind: "custom",
+    isBuiltInFirQuiz: false,
+    isBuiltInCase1: false,
     assessmentName: "",
     moduleCategory: "Murder Investigation",
     description: "",
@@ -281,6 +295,10 @@ function AdminDashboard({
   const openCreateQuizModal = () => {
     setEditingQuizId(null);
     setQuizForm({
+      slug: "",
+      quizKind: "custom",
+      isBuiltInFirQuiz: false,
+      isBuiltInCase1: false,
       assessmentName: "",
       moduleCategory: "Murder Investigation",
       description: "",
@@ -288,93 +306,55 @@ function AdminDashboard({
       totalMarks: 10,
       passingPercentage: 60,
       status: "published",
-      questions: [
-        {
-          questionId: "Q1",
-          stageName: "Stage 1",
-          prompt: "",
-          questionType: "mcq",
-          options: ["Option A", "Option B"],
-          correctAnswer: "Option A",
-          marks: 1,
-        },
-      ],
+      questions: [buildNewQuestionRow(0, false)],
     });
+    setQuizExpandedMap({ 0: true });
     setQuizModalOpen(true);
   };
 
   const openEditQuizModal = (qz) => {
     setEditingQuizId(qz._id);
-    setQuizForm({
-      assessmentName: qz.assessmentName || "",
-      moduleCategory: qz.moduleCategory || "Murder Investigation",
-      description: qz.description || "",
-      durationMinutes: qz.durationMinutes || 30,
-      totalMarks: qz.totalMarks || 10,
-      passingPercentage: qz.passingPercentage || 60,
-      status: qz.status || "published",
-      questions: (qz.questions || []).map((q) => ({
-        questionId: q.questionId || "",
-        stageName: q.stageName || "",
-        prompt: q.prompt || "",
-        questionType: q.questionType || "mcq",
-        options: q.options || [],
-        correctAnswer: q.correctAnswer || "",
-        marks: q.marks || 1,
-      })),
-    });
+    const mapped = mapAssessmentToEditorForm(qz);
+    setQuizForm(mapped);
+    const initialExpanded = {};
+    if (mapped.questions.length <= 6) {
+      mapped.questions.forEach((_, idx) => {
+        initialExpanded[idx] = true;
+      });
+    } else if (mapped.questions.length > 0) {
+      initialExpanded[0] = true;
+    }
+    setQuizExpandedMap(initialExpanded);
     setQuizModalOpen(true);
-  };
-
-  const addQuizQuestionRow = () => {
-    setQuizForm((prev) => ({
-      ...prev,
-      questions: [
-        ...prev.questions,
-        {
-          questionId: `Q${prev.questions.length + 1}`,
-          stageName: "Investigation Stage",
-          prompt: "",
-          questionType: "mcq",
-          options: ["Option A", "Option B"],
-          correctAnswer: "Option A",
-          marks: 1,
-        },
-      ],
-    }));
-  };
-
-  const updateQuizQuestionRow = (idx, field, value) => {
-    setQuizForm((prev) => ({
-      ...prev,
-      questions: prev.questions.map((q, i) =>
-        i === idx ? { ...q, [field]: value } : q
-      ),
-    }));
-  };
-
-  const removeQuizQuestionRow = (idx) => {
-    setQuizForm((prev) => ({
-      ...prev,
-      questions: prev.questions.filter((_, i) => i !== idx),
-    }));
   };
 
   const handleSaveQuiz = async (e) => {
     e.preventDefault();
     setBanner({ type: "", message: "" });
+    const payload = serializeQuizFormForApi(quizForm);
+    if (payload.questions.some((q) => !q.prompt)) {
+      setBanner({
+        type: "error",
+        message: "Every question must have non-empty question text.",
+      });
+      return;
+    }
+    setQuizSaving(true);
     try {
       if (editingQuizId) {
         await axios.put(
           `${API_BASE}/admin/assessments/${editingQuizId}`,
-          quizForm,
+          payload,
           authHeaders
         );
-        setBanner({ type: "success", message: "Quiz assessment updated." });
+        setBanner({
+          type: "success",
+          message: `"${payload.assessmentName}" updated and synced live.`,
+        });
       } else {
         await axios.post(
           `${API_BASE}/admin/assessments`,
-          quizForm,
+          payload,
           authHeaders
         );
         setBanner({ type: "success", message: "New quiz assessment created." });
@@ -386,6 +366,47 @@ function AdminDashboard({
         type: "error",
         message: err.response?.data?.message || "Unable to save quiz assessment.",
       });
+    } finally {
+      setQuizSaving(false);
+    }
+  };
+
+  const handleResetQuiz = async (qz) => {
+    const targetId = qz?._id || editingQuizId;
+    if (!targetId) return;
+    if (
+      !window.confirm(
+        `Restore "${qz?.assessmentName || quizForm.assessmentName}" back to its default questions?`
+      )
+    ) {
+      return;
+    }
+    setBanner({ type: "", message: "" });
+    setQuizSaving(true);
+    try {
+      const res = await axios.post(
+        `${API_BASE}/admin/assessments/${targetId}/reset`,
+        {},
+        authHeaders
+      );
+      if (res.data?.assessment && quizModalOpen) {
+        const mapped = mapAssessmentToEditorForm(res.data.assessment);
+        setQuizForm(mapped);
+      }
+      setBanner({
+        type: "success",
+        message:
+          res.data?.message || "Assessment restored to default questions.",
+      });
+      handleManualRefresh();
+    } catch (err) {
+      setBanner({
+        type: "error",
+        message:
+          err.response?.data?.message || "Unable to restore default questions.",
+      });
+    } finally {
+      setQuizSaving(false);
     }
   };
 
@@ -771,13 +792,23 @@ function AdminDashboard({
                       <Users size={18} />
                       <span>Manage Users & Officers</span>
                     </button>
+                    {onOpenFIRQuiz && (
+                      <button
+                        type="button"
+                        className="adm-quick-btn adm-quick-outline"
+                        onClick={onOpenFIRQuiz}
+                      >
+                        <PlayCircle size={18} />
+                        <span>Open Live FIR Quiz</span>
+                      </button>
+                    )}
                     <button
                       type="button"
                       className="adm-quick-btn adm-quick-outline"
                       onClick={onOpenQuiz}
                     >
                       <PlayCircle size={18} />
-                      <span>Open Live Case 1 Quiz</span>
+                      <span>Open Live Case 1 SOC Quiz</span>
                     </button>
                   </div>
                 </section>
@@ -1005,18 +1036,28 @@ function AdminDashboard({
                     <div>
                       <h2>Quiz & Assessment Catalog</h2>
                       <p>
-                        Manage assessments, edit question lists, or open the
-                        interactive Murder SOC Quiz
+                        Edit FIR Pre-Registration Quiz &amp; Case 1 SOC
+                        questions directly — saved edits sync live to trainees
                       </p>
                     </div>
                     <div className="adm-row-actions">
+                      {onOpenFIRQuiz && (
+                        <button
+                          type="button"
+                          className="adm-outline-btn"
+                          onClick={onOpenFIRQuiz}
+                        >
+                          <PlayCircle size={15} />
+                          <span>Open FIR Quiz</span>
+                        </button>
+                      )}
                       <button
                         type="button"
                         className="adm-outline-btn"
                         onClick={onOpenQuiz}
                       >
                         <PlayCircle size={15} />
-                        <span>Launch Interactive Case 1 Quiz</span>
+                        <span>Open SOC Case 1 Quiz</span>
                       </button>
                       <button
                         type="button"
@@ -1042,66 +1083,107 @@ function AdminDashboard({
                   </div>
 
                   <div className="adm-quiz-list">
-                    {filteredQuizzes.map((qz) => (
-                      <article key={qz._id} className="adm-quiz-item">
-                        <div className="adm-quiz-top">
-                          <div>
-                            <div className="adm-quiz-badges">
-                              <span
-                                className={`adm-pill ${
-                                  qz.status === "published"
-                                    ? "pill-pass"
-                                    : "pill-review"
-                                }`}
-                              >
-                                {qz.status}
-                              </span>
-                              <span className="adm-mono">{qz.slug}</span>
-                            </div>
-                            <h3>{qz.assessmentName}</h3>
-                            <p>{qz.description || "No description provided."}</p>
-                            <div className="adm-quiz-meta">
-                              <span>{qz.durationMinutes} mins</span>
-                              <span>{qz.totalMarks} Total Marks</span>
-                              <span>Pass: {qz.passingPercentage}%</span>
-                              <span>
-                                {(qz.questions || []).length} Question Entries
-                              </span>
-                            </div>
-                          </div>
+                    {filteredQuizzes.map((qz) => {
+                      const isFirBuiltIn =
+                        qz.isBuiltInFirQuiz || qz.slug === "fir-pre-quiz";
+                      const isSocBuiltIn =
+                        qz.isBuiltInCase1 || qz.slug === "murder-soc-case-1";
+                      const isBuiltIn = isFirBuiltIn || isSocBuiltIn;
 
-                          <div className="adm-row-actions">
-                            {qz.isBuiltInCase1 && (
+                      return (
+                        <article key={qz._id} className="adm-quiz-item">
+                          <div className="adm-quiz-top">
+                            <div>
+                              <div className="adm-quiz-badges">
+                                <span
+                                  className={`adm-pill ${
+                                    qz.status === "published"
+                                      ? "pill-pass"
+                                      : "pill-review"
+                                  }`}
+                                >
+                                  {qz.status}
+                                </span>
+                                {isFirBuiltIn && (
+                                  <span className="adm-pill pill-admin">
+                                    FIR Pre-Quiz
+                                  </span>
+                                )}
+                                {isSocBuiltIn && (
+                                  <span className="adm-pill pill-admin">
+                                    SOC Case 1
+                                  </span>
+                                )}
+                                <span className="adm-mono">{qz.slug}</span>
+                              </div>
+                              <h3>{qz.assessmentName}</h3>
+                              <p>
+                                {qz.description || "No description provided."}
+                              </p>
+                              <div className="adm-quiz-meta">
+                                <span>{qz.durationMinutes} mins</span>
+                                <span>{qz.totalMarks} Total Marks</span>
+                                <span>Pass: {qz.passingPercentage}%</span>
+                                <span>
+                                  {(qz.questions || []).length} Questions
+                                </span>
+                              </div>
+                            </div>
+
+                            <div className="adm-row-actions">
+                              {isFirBuiltIn && onOpenFIRQuiz && (
+                                <button
+                                  type="button"
+                                  className="adm-act-btn"
+                                  onClick={onOpenFIRQuiz}
+                                >
+                                  <PlayCircle size={15} />
+                                  <span>Open FIR Quiz</span>
+                                </button>
+                              )}
+                              {isSocBuiltIn && (
+                                <button
+                                  type="button"
+                                  className="adm-act-btn"
+                                  onClick={onOpenQuiz}
+                                >
+                                  <PlayCircle size={15} />
+                                  <span>Open SOC Quiz</span>
+                                </button>
+                              )}
                               <button
                                 type="button"
                                 className="adm-act-btn"
-                                onClick={onOpenQuiz}
+                                onClick={() => openEditQuizModal(qz)}
                               >
-                                <PlayCircle size={15} />
-                                <span>Open Quiz</span>
+                                <Edit3 size={15} />
+                                <span>Edit Questions</span>
                               </button>
-                            )}
-                            <button
-                              type="button"
-                              className="adm-act-btn"
-                              onClick={() => openEditQuizModal(qz)}
-                            >
-                              <Edit3 size={15} />
-                              <span>Edit</span>
-                            </button>
-                            {!qz.isBuiltInCase1 && (
-                              <button
-                                type="button"
-                                className="adm-act-btn adm-act-danger"
-                                onClick={() => handleDeleteQuiz(qz)}
-                              >
-                                <Trash2 size={15} />
-                              </button>
-                            )}
+                              {isBuiltIn && (
+                                <button
+                                  type="button"
+                                  className="adm-act-btn"
+                                  onClick={() => handleResetQuiz(qz)}
+                                  title="Restore default questions"
+                                >
+                                  <RotateCcw size={14} />
+                                  <span>Reset</span>
+                                </button>
+                              )}
+                              {!isBuiltIn && (
+                                <button
+                                  type="button"
+                                  className="adm-act-btn adm-act-danger"
+                                  onClick={() => handleDeleteQuiz(qz)}
+                                >
+                                  <Trash2 size={15} />
+                                </button>
+                              )}
+                            </div>
                           </div>
-                        </div>
-                      </article>
-                    ))}
+                        </article>
+                      );
+                    })}
                   </div>
                 </section>
 
@@ -1494,185 +1576,18 @@ function AdminDashboard({
       )}
 
       {/* ADD / EDIT QUIZ MODAL */}
-      {quizModalOpen && (
-        <div className="adm-modal-backdrop" role="dialog" aria-modal="true">
-          <div className="adm-modal adm-modal-wide">
-            <div className="adm-modal-head">
-              <h3>
-                {editingQuizId
-                  ? "Edit Assessment & Questions"
-                  : "Create Assessment"}
-              </h3>
-              <button
-                type="button"
-                className="adm-close-btn"
-                onClick={() => setQuizModalOpen(false)}
-              >
-                <X size={18} />
-              </button>
-            </div>
-            <form className="adm-form" onSubmit={handleSaveQuiz}>
-              <div className="adm-form-grid">
-                <div className="adm-field">
-                  <label>Assessment Name</label>
-                  <input
-                    type="text"
-                    value={quizForm.assessmentName}
-                    onChange={(e) =>
-                      setQuizForm((p) => ({
-                        ...p,
-                        assessmentName: e.target.value,
-                      }))
-                    }
-                    required
-                  />
-                </div>
-                <div className="adm-field">
-                  <label>Status</label>
-                  <select
-                    value={quizForm.status}
-                    onChange={(e) =>
-                      setQuizForm((p) => ({ ...p, status: e.target.value }))
-                    }
-                  >
-                    <option value="published">Published</option>
-                    <option value="draft">Draft</option>
-                    <option value="archived">Archived</option>
-                  </select>
-                </div>
-                <div className="adm-field">
-                  <label>Duration (minutes)</label>
-                  <input
-                    type="number"
-                    min={1}
-                    value={quizForm.durationMinutes}
-                    onChange={(e) =>
-                      setQuizForm((p) => ({
-                        ...p,
-                        durationMinutes: Number(e.target.value),
-                      }))
-                    }
-                  />
-                </div>
-                <div className="adm-field">
-                  <label>Total Marks / Pass %</label>
-                  <div className="adm-inline-two">
-                    <input
-                      type="number"
-                      min={1}
-                      value={quizForm.totalMarks}
-                      onChange={(e) =>
-                        setQuizForm((p) => ({
-                          ...p,
-                          totalMarks: Number(e.target.value),
-                        }))
-                      }
-                    />
-                    <input
-                      type="number"
-                      min={1}
-                      max={100}
-                      value={quizForm.passingPercentage}
-                      onChange={(e) =>
-                        setQuizForm((p) => ({
-                          ...p,
-                          passingPercentage: Number(e.target.value),
-                        }))
-                      }
-                    />
-                  </div>
-                </div>
-              </div>
-
-              <div className="adm-field">
-                <label>Description</label>
-                <textarea
-                  rows={2}
-                  value={quizForm.description}
-                  onChange={(e) =>
-                    setQuizForm((p) => ({ ...p, description: e.target.value }))
-                  }
-                />
-              </div>
-
-              <div className="adm-q-section">
-                <div className="adm-q-head">
-                  <strong>Questions ({quizForm.questions.length})</strong>
-                  <button
-                    type="button"
-                    className="adm-outline-btn"
-                    onClick={addQuizQuestionRow}
-                  >
-                    <Plus size={14} />
-                    <span>Add Question</span>
-                  </button>
-                </div>
-
-                {quizForm.questions.map((q, idx) => (
-                  <div key={`${q.questionId}-${idx}`} className="adm-q-row">
-                    <div className="adm-inline-two">
-                      <input
-                        type="text"
-                        placeholder="Q ID (e.g. Q1)"
-                        value={q.questionId}
-                        onChange={(e) =>
-                          updateQuizQuestionRow(
-                            idx,
-                            "questionId",
-                            e.target.value
-                          )
-                        }
-                      />
-                      <input
-                        type="text"
-                        placeholder="Stage Name"
-                        value={q.stageName}
-                        onChange={(e) =>
-                          updateQuizQuestionRow(idx, "stageName", e.target.value)
-                        }
-                      />
-                    </div>
-                    <input
-                      type="text"
-                      placeholder="Question prompt..."
-                      value={q.prompt}
-                      onChange={(e) =>
-                        updateQuizQuestionRow(idx, "prompt", e.target.value)
-                      }
-                    />
-                    <div className="adm-inline-two">
-                      <input
-                        type="text"
-                        placeholder="Correct answer / key"
-                        value={q.correctAnswer}
-                        onChange={(e) =>
-                          updateQuizQuestionRow(
-                            idx,
-                            "correctAnswer",
-                            e.target.value
-                          )
-                        }
-                      />
-                      <button
-                        type="button"
-                        className="adm-act-btn adm-act-danger"
-                        onClick={() => removeQuizQuestionRow(idx)}
-                      >
-                        <Trash2 size={14} />
-                        <span>Remove</span>
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-
-              <button type="submit" className="adm-primary-btn">
-                Save Assessment
-              </button>
-            </form>
-          </div>
-        </div>
-      )}
+      <AdminQuizEditorModal
+        isOpen={quizModalOpen}
+        editingQuizId={editingQuizId}
+        quizForm={quizForm}
+        setQuizForm={setQuizForm}
+        expandedMap={quizExpandedMap}
+        setExpandedMap={setQuizExpandedMap}
+        saving={quizSaving}
+        onClose={() => setQuizModalOpen(false)}
+        onSave={handleSaveQuiz}
+        onResetDefaults={() => handleResetQuiz(null)}
+      />
 
       {/* ADD / EDIT USER MODAL */}
       {userModalOpen && (

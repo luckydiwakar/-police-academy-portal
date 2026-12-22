@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -69,19 +69,65 @@ function formatElapsed(seconds = 0) {
   return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
 }
 
+function normalizeChoiceOptions(options) {
+  if (!Array.isArray(options)) return [];
+  return options
+    .map((opt) => {
+      if (opt && typeof opt === "object") {
+        const label = String(opt.label ?? opt.value ?? "").trim();
+        const value = String(opt.value ?? opt.label ?? "").trim();
+        return {
+          value: value || label,
+          label: label || value,
+          hint: String(opt.hint ?? "").trim(),
+        };
+      }
+      const text = String(opt || "").trim();
+      return { value: text, label: text, hint: "" };
+    })
+    .filter((opt) => opt.value && opt.label);
+}
+
+function buildActiveFirQuestions(assessmentData) {
+  const dbQuestions = assessmentData?.questions;
+  if (!Array.isArray(dbQuestions) || dbQuestions.length === 0) {
+    return FIR_QUIZ_QUESTIONS;
+  }
+
+  return dbQuestions.map((q, idx) => {
+    const isChoice = q.questionType === "choice" || q.questionType === "mcq";
+    return {
+      id: String(q.questionId || `q${idx + 1}`),
+      number: idx + 1,
+      label: String(q.label || `Q${idx + 1}`),
+      type: isChoice ? "choice" : "bns-input",
+      question: String(q.prompt || ""),
+      placeholder: String(q.placeholder || "Type your answer..."),
+      options: isChoice ? normalizeChoiceOptions(q.options) : [],
+    };
+  });
+}
+
 /**
- * 5-question pre-registration quiz shown after the FIR training video
+ * Dynamic pre-registration quiz shown after the FIR training video
  * and immediately followed by Register FIR upon completion.
  */
-function FIRQuiz({ onBack, onComplete, onProceedToFIR, onRetake }) {
+function FIRQuiz({
+  onBack,
+  onComplete,
+  onProceedToFIR,
+  onRetake,
+  assessmentData,
+}) {
+  const activeQuestions = useMemo(
+    () => buildActiveFirQuestions(assessmentData),
+    [assessmentData]
+  );
+  const quizTitle =
+    assessmentData?.assessmentName || "FIR Pre-Registration Quiz";
+
   const [currentIdx, setCurrentIdx] = useState(0);
-  const [answers, setAnswers] = useState({
-    q1WitnessAnotherStation: "",
-    q2BnsSection: "",
-    q3OffenceCategory: "",
-    q4RequireAssistance: "",
-    q5ComplaintInquiry: "",
-  });
+  const [answers, setAnswers] = useState({});
   const [error, setError] = useState("");
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [submittedResult, setSubmittedResult] = useState(null);
@@ -94,13 +140,14 @@ function FIRQuiz({ onBack, onComplete, onProceedToFIR, onRetake }) {
     return () => clearInterval(timer);
   }, [submittedResult]);
 
-  const totalQuestions = FIR_QUIZ_QUESTIONS.length;
-  const question = FIR_QUIZ_QUESTIONS[currentIdx];
+  const totalQuestions = activeQuestions.length;
+  const safeIdx = Math.min(currentIdx, Math.max(0, totalQuestions - 1));
+  const question = activeQuestions[safeIdx];
   const currentValue = String(answers[question.id] || "").trim();
-  const answeredCount = FIR_QUIZ_QUESTIONS.filter(
+  const answeredCount = activeQuestions.filter(
     (q) => String(answers[q.id] || "").trim().length > 0
   ).length;
-  const progressPercent = Math.round(((currentIdx + 1) / totalQuestions) * 100);
+  const progressPercent = Math.round(((safeIdx + 1) / totalQuestions) * 100);
 
   const setAnswer = (questionId, value) => {
     setAnswers((prev) => ({ ...prev, [questionId]: value }));
@@ -117,33 +164,39 @@ function FIRQuiz({ onBack, onComplete, onProceedToFIR, onRetake }) {
       return;
     }
 
-    if (currentIdx < totalQuestions - 1) {
-      setCurrentIdx((prev) => prev + 1);
+    if (safeIdx < totalQuestions - 1) {
+      setCurrentIdx((prev) => Math.min(totalQuestions - 1, prev + 1));
       setError("");
       return;
     }
 
-    const firstUnansweredIdx = FIR_QUIZ_QUESTIONS.findIndex(
+    const firstUnansweredIdx = activeQuestions.findIndex(
       (q) => !String(answers[q.id] || "").trim()
     );
     if (firstUnansweredIdx !== -1) {
       setCurrentIdx(firstUnansweredIdx);
-      setError("Please complete all 5 questions before proceeding to Register FIR.");
+      setError(
+        `Please complete all ${totalQuestions} questions before proceeding to Register FIR.`
+      );
       return;
     }
 
-    const cleanedAnswers = {
-      q1WitnessAnotherStation: answers.q1WitnessAnotherStation.trim(),
-      q2BnsSection: answers.q2BnsSection.trim(),
-      q3OffenceCategory: answers.q3OffenceCategory.trim(),
-      q4RequireAssistance: answers.q4RequireAssistance.trim(),
-      q5ComplaintInquiry: answers.q5ComplaintInquiry.trim(),
-    };
+    const cleanedAnswers = {};
+    const answerSummaries = activeQuestions.map((q) => {
+      const val = String(answers[q.id] || "").trim();
+      cleanedAnswers[q.id] = val;
+      return {
+        id: q.id,
+        label: q.label,
+        question: q.question,
+        answer: val,
+      };
+    });
 
     const resultPayload = {
       assessmentType: "fir-pre-quiz",
       moduleSlug: "murder-fir",
-      assessmentName: "FIR Pre-Registration Quiz",
+      assessmentName: quizTitle,
       correct: totalQuestions,
       total: totalQuestions,
       percentage: 100,
@@ -152,6 +205,7 @@ function FIRQuiz({ onBack, onComplete, onProceedToFIR, onRetake }) {
       totalStages: 1,
       timeTakenSeconds: elapsedSeconds,
       answers: cleanedAnswers,
+      answerSummaries,
     };
 
     setSubmittedResult(resultPayload);
@@ -162,13 +216,7 @@ function FIRQuiz({ onBack, onComplete, onProceedToFIR, onRetake }) {
 
   const handleRetake = () => {
     setCurrentIdx(0);
-    setAnswers({
-      q1WitnessAnotherStation: "",
-      q2BnsSection: "",
-      q3OffenceCategory: "",
-      q4RequireAssistance: "",
-      q5ComplaintInquiry: "",
-    });
+    setAnswers({});
     setError("");
     setElapsedSeconds(0);
     setSubmittedResult(null);
@@ -189,7 +237,7 @@ function FIRQuiz({ onBack, onComplete, onProceedToFIR, onRetake }) {
 
         <div className="quiz-header-title">
           <ShieldCheck size={19} color="#dfc37a" />
-          <span>FIR Pre-Registration Quiz</span>
+          <span>{quizTitle}</span>
         </div>
 
         <span className="quiz-header-label">SEC 173 BNSS</span>
@@ -202,10 +250,10 @@ function FIRQuiz({ onBack, onComplete, onProceedToFIR, onRetake }) {
               <span className="quiz-eyebrow">
                 FIR MODULE · PRE-REGISTRATION ASSESSMENT
               </span>
-              <h1>FIR Pre-Registration Quiz</h1>
+              <h1>{quizTitle}</h1>
               <p>
-                Answer these 5 questions from the FIR training module and click
-                Submit to unlock Register FIR.
+                Answer these {totalQuestions} questions from the FIR training
+                module and click Submit to unlock Register FIR.
               </p>
             </section>
 
@@ -225,10 +273,10 @@ function FIRQuiz({ onBack, onComplete, onProceedToFIR, onRetake }) {
               </div>
 
               <div className="fir-quiz-step-pills" role="tablist" aria-label="Quiz questions">
-                {FIR_QUIZ_QUESTIONS.map((q, idx) => {
+                {activeQuestions.map((q, idx) => {
                   const isAnswered = String(answers[q.id] || "").trim().length > 0;
-                  const isCurrent = idx === currentIdx;
-                  const canJump = isAnswered || idx <= currentIdx;
+                  const isCurrent = idx === safeIdx;
+                  const canJump = isAnswered || idx <= safeIdx;
                   return (
                     <button
                       key={q.id}
@@ -323,7 +371,7 @@ function FIRQuiz({ onBack, onComplete, onProceedToFIR, onRetake }) {
                 <button
                   type="button"
                   className="previous-question"
-                  disabled={currentIdx === 0}
+                  disabled={safeIdx === 0}
                   onClick={() => {
                     setCurrentIdx((prev) => Math.max(0, prev - 1));
                     setError("");
@@ -338,7 +386,7 @@ function FIRQuiz({ onBack, onComplete, onProceedToFIR, onRetake }) {
                   className="next-question"
                   onClick={handleNextOrSubmit}
                 >
-                  {currentIdx === totalQuestions - 1 ? (
+                  {safeIdx === totalQuestions - 1 ? (
                     <>
                       Submit
                       <CheckCircle size={17} />
@@ -354,7 +402,7 @@ function FIRQuiz({ onBack, onComplete, onProceedToFIR, onRetake }) {
             </section>
 
             <p className="quiz-note">
-              FIR Pre-Registration Quiz (Q1–Q5) · Click Submit to unlock Register FIR
+              {quizTitle} (Q1–Q{totalQuestions}) · Click Submit to unlock Register FIR
             </p>
           </>
         ) : (
@@ -370,7 +418,7 @@ function FIRQuiz({ onBack, onComplete, onProceedToFIR, onRetake }) {
             <h1>Quiz Completed! Ready to Register FIR</h1>
 
             <p className="result-subtitle">
-              All 5 pre-registration questions have been submitted. Click{" "}
+              All {totalQuestions} pre-registration questions have been submitted. Click{" "}
               <strong>Register FIR</strong> below to fill out and submit the
               official FIR form.
             </p>
@@ -449,7 +497,7 @@ function FIRQuiz({ onBack, onComplete, onProceedToFIR, onRetake }) {
             </div>
 
             <div className="answer-review-list">
-              {FIR_QUIZ_QUESTIONS.map((q) => (
+              {activeQuestions.map((q) => (
                 <div key={q.id} className="review-item">
                   <div className="review-item-heading">
                     <strong>{q.label}</strong>

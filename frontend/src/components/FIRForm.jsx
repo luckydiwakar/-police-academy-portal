@@ -674,14 +674,15 @@ function FIRForm({ onBack, onViewFIRs, quizResult, onSubmitSuccess }) {
             <div>
               {quizResult.assessmentType === "fir-pre-quiz" && quizResult.answers ? (
                 <>
-                  <strong>FIR Pre-Registration Quiz Completed</strong>
+                  <strong>{quizResult.assessmentName || "FIR Pre-Registration Quiz Completed"}</strong>
                   <p>
-                    Other PS Witness: {quizResult.answers.q1WitnessAnotherStation} · BNS Section:{" "}
-                    {quizResult.answers.q2BnsSection} · Offence:{" "}
-                    {quizResult.answers.q3OffenceCategory} · Assistance:{" "}
-                    {quizResult.answers.q4RequireAssistance} · Complaint Inquiry:{" "}
-                    {quizResult.answers.q5ComplaintInquiry}. Proceeding with formal FIR registration
-                    under Section 173 BNSS.
+                    {Array.isArray(quizResult.answerSummaries) &&
+                    quizResult.answerSummaries.length > 0
+                      ? quizResult.answerSummaries
+                          .map((item) => `${item.label}: ${item.answer}`)
+                          .join(" · ")
+                      : `Other PS Witness: ${quizResult.answers.q1WitnessAnotherStation} · BNS Section: ${quizResult.answers.q2BnsSection} · Offence: ${quizResult.answers.q3OffenceCategory} · Assistance: ${quizResult.answers.q4RequireAssistance}`}
+                    . Proceeding with formal FIR registration under Section 173 BNSS.
                   </p>
                 </>
               ) : (

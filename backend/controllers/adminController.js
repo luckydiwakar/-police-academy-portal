@@ -7,6 +7,136 @@ import FirSubmission from "../models/FirSubmission.js";
 import asyncHandler from "../utils/asyncHandler.js";
 import generateToken from "../utils/generateToken.js";
 import { attachAuthCookie, normalizeGender } from "../utils/authHelpers.js";
+import {
+  DEFAULT_FIR_QUIZ,
+  DEFAULT_SOC_CASE1_ASSESSMENT,
+} from "../utils/defaultAssessments.js";
+
+const ALLOWED_QUESTION_TYPES = new Set([
+  "mcq",
+  "descriptive",
+  "interactive",
+  "bns-input",
+  "choice",
+  "free_text",
+  "panchanama",
+  "scene_marking",
+  "rough_sketch",
+  "collection_table",
+  "sub_questions",
+  "seizure_memo_review",
+  "body_marking",
+  "inquest_form",
+  "dialogue",
+  "letter_of_advice",
+]);
+
+function sanitizeAssessmentOptions(rawOptions) {
+  if (!Array.isArray(rawOptions)) return [];
+  const result = [];
+  for (const item of rawOptions) {
+    if (item && typeof item === "object") {
+      const label = String(item.label ?? item.value ?? "").trim();
+      const value = String(item.value ?? item.label ?? "").trim();
+      const hint = String(item.hint ?? "").trim();
+      if (label || value) {
+        result.push({
+          value: value || label,
+          label: label || value,
+          hint,
+        });
+      }
+    } else {
+      const str = String(item || "").trim();
+      if (str) {
+        result.push(str);
+      }
+    }
+  }
+  return result;
+}
+
+function sanitizeIdealPoints(rawPoints) {
+  if (!Array.isArray(rawPoints)) return [];
+  return rawPoints
+    .filter((pt) => pt && String(pt.text || "").trim())
+    .map((pt, idx) => ({
+      id: String(pt.id || `pt_${idx + 1}`).trim(),
+      critical: Boolean(pt.critical),
+      text: String(pt.text).trim(),
+      ...(Array.isArray(pt.groups) && pt.groups.length > 0
+        ? {
+            groups: pt.groups
+              .map((g) =>
+                Array.isArray(g)
+                  ? g.map((term) => String(term || "").trim()).filter(Boolean)
+                  : []
+              )
+              .filter((g) => g.length > 0),
+          }
+        : {}),
+    }));
+}
+
+function sanitizeSubQuestions(rawSubs) {
+  if (!Array.isArray(rawSubs)) return [];
+  return rawSubs
+    .filter((sq) => sq && String(sq.prompt || "").trim())
+    .map((sq, idx) => ({
+      key: String(sq.key || String.fromCharCode(97 + idx)).trim(),
+      prompt: String(sq.prompt).trim(),
+      critical: Boolean(sq.critical),
+      ideal: String(sq.ideal || "").trim(),
+      ...(Array.isArray(sq.groups) && sq.groups.length > 0
+        ? {
+            groups: sq.groups
+              .map((g) =>
+                Array.isArray(g)
+                  ? g.map((term) => String(term || "").trim()).filter(Boolean)
+                  : []
+              )
+              .filter((g) => g.length > 0),
+          }
+        : {}),
+    }));
+}
+
+function sanitizeAssessmentQuestions(questions) {
+  if (!Array.isArray(questions)) return [];
+  const usedIds = new Set();
+  return questions
+    .filter((q) => q && String(q.prompt || "").trim())
+    .map((q, idx) => {
+      let qId = String(q.questionId || `Q${idx + 1}`).trim();
+      if (usedIds.has(qId)) {
+        qId = `${qId}_${idx + 1}`;
+      }
+      usedIds.add(qId);
+
+      const rawType = String(q.questionType || "mcq").trim();
+      const questionType = ALLOWED_QUESTION_TYPES.has(rawType) ? rawType : "mcq";
+
+      return {
+        questionId: qId,
+        number: idx + 1,
+        label: String(q.label || `Q${idx + 1}`).trim(),
+        stageId: Number(q.stageId) || 1,
+        stageName: String(q.stageName || "Assessment Stage").trim(),
+        title: String(q.title || "").trim(),
+        prompt: String(q.prompt).trim(),
+        probationerSees: String(q.probationerSees || "").trim(),
+        dataCarriedForward: String(q.dataCarriedForward || "").trim(),
+        noteOnScreen: String(q.noteOnScreen || "").trim(),
+        placeholder: String(q.placeholder || "Type your answer...").trim(),
+        questionType,
+        options: sanitizeAssessmentOptions(q.options),
+        correctAnswer: String(q.correctAnswer || "").trim(),
+        idealPoints: sanitizeIdealPoints(q.idealPoints),
+        subQuestions: sanitizeSubQuestions(q.subQuestions),
+        marks: Math.max(1, Number(q.marks) || 1),
+      };
+    });
+}
 
 function toSlug(raw) {
   return String(raw || "")
@@ -457,7 +587,9 @@ export const deleteVideo = asyncHandler(async (req, res) => {
 
 // QUIZ / ASSESSMENTS MANAGEMENT
 export const getAllAssessments = asyncHandler(async (req, res) => {
-  const assessments = await Assessment.find().sort({ createdAt: 1 }).lean();
+  const assessments = await Assessment.find()
+    .sort({ isBuiltInFirQuiz: -1, isBuiltInCase1: -1, createdAt: 1 })
+    .lean();
   res.status(200).json({
     success: true,
     count: assessments.length,
@@ -467,7 +599,7 @@ export const getAllAssessments = asyncHandler(async (req, res) => {
 
 export const getPublicAssessments = asyncHandler(async (req, res) => {
   const assessments = await Assessment.find({ status: "published" })
-    .sort({ createdAt: 1 })
+    .sort({ isBuiltInFirQuiz: -1, isBuiltInCase1: -1, createdAt: 1 })
     .lean();
   res.status(200).json({
     success: true,
@@ -504,26 +636,12 @@ export const createAssessment = asyncHandler(async (req, res) => {
     });
   }
 
-  const cleanQuestions = Array.isArray(questions)
-    ? questions
-        .filter((q) => q && String(q.prompt || "").trim())
-        .map((q, idx) => ({
-          questionId: String(q.questionId || `Q${idx + 1}`).trim(),
-          stageName: String(q.stageName || "Assessment Question").trim(),
-          prompt: String(q.prompt).trim(),
-          questionType: ["mcq", "descriptive", "interactive"].includes(q.questionType)
-            ? q.questionType
-            : "mcq",
-          options: Array.isArray(q.options)
-            ? q.options.map((o) => String(o).trim()).filter(Boolean)
-            : [],
-          correctAnswer: String(q.correctAnswer || "").trim(),
-          marks: Number(q.marks) || 1,
-        }))
-    : [];
+  const cleanQuestions = sanitizeAssessmentQuestions(questions);
 
   const assessment = await Assessment.create({
     slug: resolvedSlug,
+    quizKind: "custom",
+    schemaVersion: 2,
     assessmentName: String(assessmentName).trim(),
     moduleCategory: String(moduleCategory).trim(),
     description: String(description).trim(),
@@ -571,23 +689,17 @@ export const updateAssessment = asyncHandler(async (req, res) => {
   if (["published", "draft", "archived"].includes(status)) assessment.status = status;
 
   if (Array.isArray(questions)) {
-    assessment.questions = questions
-      .filter((q) => q && String(q.prompt || "").trim())
-      .map((q, idx) => ({
-        questionId: String(q.questionId || `Q${idx + 1}`).trim(),
-        stageName: String(q.stageName || "Assessment Question").trim(),
-        prompt: String(q.prompt).trim(),
-        questionType: ["mcq", "descriptive", "interactive"].includes(q.questionType)
-          ? q.questionType
-          : "mcq",
-        options: Array.isArray(q.options)
-          ? q.options.map((o) => String(o).trim()).filter(Boolean)
-          : [],
-        correctAnswer: String(q.correctAnswer || "").trim(),
-        marks: Number(q.marks) || 1,
-      }));
+    const cleanQuestions = sanitizeAssessmentQuestions(questions);
+    if (cleanQuestions.length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: "At least one question with non-empty question text is required.",
+      });
+    }
+    assessment.questions = cleanQuestions;
   }
 
+  assessment.schemaVersion = 2;
   assessment.updatedBy = req.user._id;
   await assessment.save();
 
@@ -598,12 +710,66 @@ export const updateAssessment = asyncHandler(async (req, res) => {
   });
 });
 
+export const resetAssessment = asyncHandler(async (req, res) => {
+  const assessment = await Assessment.findById(req.params.id);
+  if (!assessment) {
+    return res.status(404).json({
+      success: false,
+      message: "Assessment not found.",
+    });
+  }
+
+  let template = null;
+  if (assessment.isBuiltInFirQuiz || assessment.slug === "fir-pre-quiz") {
+    template = DEFAULT_FIR_QUIZ;
+  } else if (assessment.isBuiltInCase1 || assessment.slug === "murder-soc-case-1") {
+    template = DEFAULT_SOC_CASE1_ASSESSMENT;
+  }
+
+  if (!template) {
+    return res.status(400).json({
+      success: false,
+      message: "Only built-in FIR and SOC Case 1 assessments can be reset to defaults.",
+    });
+  }
+
+  assessment.assessmentName = template.assessmentName;
+  assessment.moduleCategory = template.moduleCategory;
+  assessment.description = template.description;
+  assessment.durationMinutes = template.durationMinutes;
+  assessment.totalMarks = template.totalMarks;
+  assessment.passingPercentage = template.passingPercentage;
+  assessment.status = template.status;
+  assessment.quizKind = template.quizKind;
+  assessment.isBuiltInFirQuiz = template.isBuiltInFirQuiz;
+  assessment.isBuiltInCase1 = template.isBuiltInCase1;
+  assessment.schemaVersion = 2;
+  assessment.questions = template.questions;
+  assessment.updatedBy = req.user._id;
+
+  await assessment.save();
+
+  res.status(200).json({
+    success: true,
+    message: `"${assessment.assessmentName}" restored to default questions.`,
+    assessment,
+  });
+});
+
 export const deleteAssessment = asyncHandler(async (req, res) => {
   const assessment = await Assessment.findById(req.params.id);
   if (!assessment) {
     return res.status(404).json({
       success: false,
       message: "Assessment not found.",
+    });
+  }
+
+  if (assessment.isBuiltInFirQuiz || assessment.isBuiltInCase1) {
+    return res.status(400).json({
+      success: false,
+      message:
+        "Built-in FIR and SOC quizzes cannot be deleted. You can edit their questions or reset them to defaults.",
     });
   }
 

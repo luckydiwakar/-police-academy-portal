@@ -14,6 +14,7 @@ import {
   getAllUsers,
   getAllVideos,
   getUserDetailsByAdmin,
+  resetAssessment,
   updateAssessment,
   updateUserByAdmin,
   updateVideo,
@@ -44,6 +45,7 @@ router.delete("/videos/:id", deleteVideo);
 router.get("/assessments", getAllAssessments);
 router.post("/assessments", createAssessment);
 router.put("/assessments/:id", updateAssessment);
+router.post("/assessments/:id/reset", resetAssessment);
 router.delete("/assessments/:id", deleteAssessment);
 
 router.get("/results", getAllResults);

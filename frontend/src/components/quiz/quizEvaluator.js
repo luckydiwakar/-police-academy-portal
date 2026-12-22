@@ -108,9 +108,15 @@ export function evaluateFreeTextQuestion(question, answerText, options = {}) {
   const pointsCovered = [];
   const pointsMissed = [];
   const criticalMissed = [];
+  const idealPoints = Array.isArray(question.idealPoints)
+    ? question.idealPoints
+    : [];
+  const groupedPoints = idealPoints.filter(
+    (pt) => Array.isArray(pt.groups) && pt.groups.length > 0
+  );
 
-  for (const pt of question.idealPoints) {
-    const matched = pt.groups ? matchesGroups(trimmed, pt.groups) : false;
+  for (const pt of groupedPoints) {
+    const matched = matchesGroups(trimmed, pt.groups);
     if (matched) {
       pointsCovered.push(pt);
     } else {
@@ -123,7 +129,7 @@ export function evaluateFreeTextQuestion(question, answerText, options = {}) {
 
   const extraFlaggedToFaculty = findExtraClausesForFaculty(
     trimmed,
-    question.idealPoints
+    groupedPoints
   );
 
   const neutralViolations = options.enforceNeutral
@@ -162,9 +168,17 @@ export function evaluateFreeTextQuestion(question, answerText, options = {}) {
     }
   }
 
-  const totalPoints = question.idealPoints.length;
-  const scoreRatio = totalPoints > 0 ? pointsCovered.length / totalPoints : 1;
-  const passed = criticalViolations.length === 0 && scoreRatio >= 0.5;
+  const totalPoints = groupedPoints.length;
+  const scoreRatio =
+    totalPoints > 0
+      ? pointsCovered.length / totalPoints
+      : trimmed
+        ? 1
+        : 0;
+  const passed =
+    Boolean(trimmed) &&
+    criticalViolations.length === 0 &&
+    scoreRatio >= 0.5;
 
   return {
     questionId: question.id,
@@ -538,10 +552,14 @@ export function evaluateQ7SubQuestions(question, subAnswers) {
   const pointsMissed = [];
   const criticalViolations = [];
   const extraFlaggedToFaculty = [];
+  const subs = Array.isArray(question.subQuestions) ? question.subQuestions : [];
 
-  for (const sub of question.subQuestions) {
+  for (const sub of subs) {
     const userVal = ans[sub.key] || "";
-    const matched = matchesGroups(userVal, sub.groups);
+    const hasGroups = Array.isArray(sub.groups) && sub.groups.length > 0;
+    const matched = hasGroups
+      ? matchesGroups(userVal, sub.groups)
+      : String(userVal).trim().length > 0;
     if (matched) {
       pointsCovered.push({
         id: `q7_${sub.key}`,
@@ -555,19 +573,18 @@ export function evaluateQ7SubQuestions(question, subAnswers) {
         text: `${sub.key}. ${sub.ideal}`,
       });
       if (sub.critical) {
-        criticalViolations.push(sub.ideal);
+        criticalViolations.push(sub.ideal || `(${sub.key}) Required check missed.`);
       } else if (userVal.trim().length >= 15) {
         extraFlaggedToFaculty.push(`(${sub.key}) ${userVal.trim()}`);
       }
     }
   }
 
-  const scorePercent = Math.round(
-    (pointsCovered.length / question.subQuestions.length) * 100
-  );
+  const scorePercent =
+    subs.length > 0 ? Math.round((pointsCovered.length / subs.length) * 100) : 100;
 
   return {
-    questionId: "Q7",
+    questionId: question.id || "Q7",
     answered: Object.values(ans).some((v) => String(v || "").trim()),
     pointsCovered,
     pointsMissed,
@@ -575,6 +592,52 @@ export function evaluateQ7SubQuestions(question, subAnswers) {
     extraFlaggedToFaculty,
     passed: criticalViolations.length === 0 && scorePercent >= 50,
     scorePercent,
+  };
+}
+
+export function evaluateChoiceOrShortQuestion(question, rawAnswer) {
+  const val = String(rawAnswer || "").trim();
+  const expected = String(question.correctAnswer || "").trim();
+  if (!val) {
+    return {
+      questionId: question.id,
+      answered: false,
+      pointsCovered: [],
+      pointsMissed: [],
+      criticalViolations: [],
+      extraFlaggedToFaculty: [],
+      passed: false,
+      scorePercent: 0,
+    };
+  }
+
+  if (!expected) {
+    return {
+      questionId: question.id,
+      answered: true,
+      pointsCovered: [{ id: "answered", text: val }],
+      pointsMissed: [],
+      criticalViolations: [],
+      extraFlaggedToFaculty: [val],
+      passed: true,
+      scorePercent: 100,
+    };
+  }
+
+  const isMatch = normalizeText(val) === normalizeText(expected);
+  return {
+    questionId: question.id,
+    answered: true,
+    pointsCovered: isMatch ? [{ id: "correct", text: expected }] : [],
+    pointsMissed: isMatch
+      ? []
+      : [{ id: "expected", text: `Expected answer: ${expected}` }],
+    criticalViolations: [],
+    extraFlaggedToFaculty: isMatch
+      ? []
+      : [`Submitted "${val}" (expected "${expected}")`],
+    passed: isMatch,
+    scorePercent: isMatch ? 100 : 0,
   };
 }
 
@@ -982,8 +1045,10 @@ export function evaluateQ16LetterOfAdvice(letter) {
 
 // Compute Stage-by-Stage pass/fail per PDF rule:
 // "Scoring: each ideal-answer point is checked separately. [Critical] points: missing any one means the stage is not passed, whatever else is right."
-export function computeStageResults(evaluationsByQId) {
-  return STAGES.map((stage) => {
+export function computeStageResults(evaluationsByQId, stagesList = STAGES) {
+  const activeStages =
+    Array.isArray(stagesList) && stagesList.length > 0 ? stagesList : STAGES;
+  return activeStages.map((stage) => {
     const qResults = stage.questions
       .map((qId) => evaluationsByQId[qId])
       .filter(Boolean);

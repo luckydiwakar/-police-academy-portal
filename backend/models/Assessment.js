@@ -7,29 +7,75 @@ const questionItemSchema = new mongoose.Schema(
       trim: true,
       required: true,
     },
+    number: {
+      type: Number,
+      default: 1,
+    },
+    label: {
+      type: String,
+      trim: true,
+      default: "",
+    },
+    stageId: {
+      type: Number,
+      default: 1,
+    },
     stageName: {
       type: String,
       trim: true,
       default: "Investigation Stage",
+    },
+    title: {
+      type: String,
+      trim: true,
+      default: "",
     },
     prompt: {
       type: String,
       required: [true, "Question prompt is required"],
       trim: true,
     },
+    probationerSees: {
+      type: String,
+      trim: true,
+      default: "",
+    },
+    dataCarriedForward: {
+      type: String,
+      trim: true,
+      default: "",
+    },
+    noteOnScreen: {
+      type: String,
+      trim: true,
+      default: "",
+    },
+    placeholder: {
+      type: String,
+      trim: true,
+      default: "Type your answer...",
+    },
     questionType: {
       type: String,
-      enum: ["mcq", "descriptive", "interactive"],
+      trim: true,
       default: "mcq",
     },
     options: {
-      type: [String],
+      type: [mongoose.Schema.Types.Mixed],
       default: [],
     },
     correctAnswer: {
       type: String,
       trim: true,
       default: "",
+    },
+    idealPoints: {
+      type: [mongoose.Schema.Types.Mixed],
+      default: [],
+    },
+    subQuestions: {
+      type: [mongoose.Schema.Types.Mixed],
+      default: [],
     },
     marks: {
       type: Number,
@@ -86,9 +132,22 @@ const assessmentSchema = new mongoose.Schema(
       enum: ["published", "draft", "archived"],
       default: "published",
     },
+    quizKind: {
+      type: String,
+      enum: ["fir-pre-quiz", "soc-case1", "custom"],
+      default: "custom",
+    },
+    isBuiltInFirQuiz: {
+      type: Boolean,
+      default: false,
+    },
     isBuiltInCase1: {
       type: Boolean,
       default: false,
+    },
+    schemaVersion: {
+      type: Number,
+      default: 2,
     },
     questions: {
       type: [questionItemSchema],

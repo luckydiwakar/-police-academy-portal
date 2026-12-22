@@ -1,6 +1,10 @@
 import User from "../models/User.js";
 import TrainingVideoItem from "../models/TrainingVideoItem.js";
 import Assessment from "../models/Assessment.js";
+import {
+  DEFAULT_FIR_QUIZ,
+  DEFAULT_SOC_CASE1_ASSESSMENT,
+} from "./defaultAssessments.js";
 
 const DEFAULT_TRAINING_VIDEOS = [
   {
@@ -104,63 +108,6 @@ const DEFAULT_TRAINING_VIDEOS = [
   },
 ];
 
-const DEFAULT_ASSESSMENT = {
-  slug: "murder-soc-case-1",
-  assessmentName: "SOC Module – Case 1 (Murder Investigation)",
-  moduleCategory: "Murder Investigation",
-  description:
-    "9-stage, 16-question Scene of Crime practical assessment covering Matterport 3D tour observation, marking, seizure memo, inquest Form 72, panchanama, and FSL letter of advice.",
-  durationMinutes: 45,
-  totalMarks: 16,
-  passingPercentage: 60,
-  status: "published",
-  isBuiltInCase1: true,
-  questions: [
-    {
-      questionId: "Q1",
-      stageName: "Stage 1: Leaving the police station",
-      prompt: "Matterport 3D scene reconnaissance and dispatch checklist prior to arrival.",
-      questionType: "interactive",
-      marks: 1,
-    },
-    {
-      questionId: "Q2",
-      stageName: "Stage 2: Before entering the scene",
-      prompt: "Initial perimeter security and front-of-house scene inspection.",
-      questionType: "descriptive",
-      marks: 1,
-    },
-    {
-      questionId: "Q3-Q5",
-      stageName: "Stage 3: Observe, mark and sketch",
-      prompt: "Identify 14 must-find exhibits across house rooms and prepare rough sketch.",
-      questionType: "interactive",
-      marks: 3,
-    },
-    {
-      questionId: "Q6-Q8",
-      stageName: "Stage 4: Collection and seizure",
-      prompt: "Record collection containers, sealing procedure, and Seizure Memo review.",
-      questionType: "interactive",
-      marks: 3,
-    },
-    {
-      questionId: "Q9-Q12",
-      stageName: "Stage 5: Inquest",
-      prompt: "Body injury marking, Form 72 Inquest Report entries, and cause-of-death checks.",
-      questionType: "interactive",
-      marks: 4,
-    },
-    {
-      questionId: "Q13-Q16",
-      stageName: "Stages 6–9: Panchanama, Conclusions & Letter of Advice",
-      prompt: "SoC panchanama verification, suspect dialogue evaluation, action plan, and FSL forwarding.",
-      questionType: "descriptive",
-      marks: 4,
-    },
-  ],
-};
-
 export async function ensureSeedData() {
   const adminUsername = String(process.env.ADMIN_USERNAME || "admin")
     .trim()
@@ -199,9 +146,26 @@ export async function ensureSeedData() {
     console.log(`Seeded ${DEFAULT_TRAINING_VIDEOS.length} default training video modules`);
   }
 
-  const assessmentCount = await Assessment.countDocuments();
-  if (assessmentCount === 0) {
-    await Assessment.create(DEFAULT_ASSESSMENT);
+  const firQuiz = await Assessment.findOne({ slug: "fir-pre-quiz" });
+  if (!firQuiz) {
+    await Assessment.create(DEFAULT_FIR_QUIZ);
+    console.log("Seeded default FIR Pre-Registration Quiz record");
+  }
+
+  const socAssessment = await Assessment.findOne({ slug: "murder-soc-case-1" });
+  if (!socAssessment) {
+    await Assessment.create(DEFAULT_SOC_CASE1_ASSESSMENT);
     console.log("Seeded default Case 1 SOC Assessment record");
+  } else if (
+    !socAssessment.schemaVersion ||
+    socAssessment.schemaVersion < 2 ||
+    socAssessment.questions.some((q) => q.questionId === "Q3-Q5")
+  ) {
+    socAssessment.quizKind = "soc-case1";
+    socAssessment.isBuiltInCase1 = true;
+    socAssessment.schemaVersion = 2;
+    socAssessment.questions = DEFAULT_SOC_CASE1_ASSESSMENT.questions;
+    await socAssessment.save();
+    console.log("Upgraded Case 1 SOC Assessment record to 16 editable questions");
   }
 }
