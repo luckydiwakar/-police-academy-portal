@@ -79,7 +79,7 @@ const videoData = [
     title: "Investigation Training - Part 1",
     subtitle: "Introduction to Investigation",
     description: "Learn the fundamentals of police investigation and initial procedures.",
-    src: "/videos/investigation.mp4",
+    src: "/videos/investigation2.mp4",
     number: "01",
     category: "BASIC TRAINING",
     color: "blue"
@@ -232,7 +232,7 @@ function TrainingVideo({
       effectiveDuration > 0 ? startRatio * effectiveDuration : 0;
     video.currentTime = targetTime;
     setCurrentTime(targetTime);
-    video.play()?.catch(() => {});
+    video.play()?.catch(() => { });
   };
 
   return (
