@@ -13,15 +13,6 @@ import {
 } from "lucide-react";
 import "./Quiz.css";
 
-const BNS_QUICK_SECTIONS = [
-  { value: "101", label: "BNS 101 (Murder)" },
-  { value: "103(1)", label: "BNS 103(1) (Punishment for Murder)" },
-  { value: "303(2)", label: "BNS 303(2) (Theft)" },
-  { value: "123", label: "BNS 123 (Causing Hurt by Poison)" },
-  { value: "332(a)", label: "BNS 332(a) (House-Trespass)" },
-  { value: "Not Required", label: "Not Required" },
-];
-
 const FIR_QUIZ_QUESTIONS = [
   {
     id: "q1WitnessAnotherStation",
@@ -49,7 +40,7 @@ const FIR_QUIZ_QUESTIONS = [
     type: "bns-input",
     question:
       "Under which section of the BNS would you like to proceed with registering the FIR, if required?",
-    placeholder: "e.g., 103(1), 101, 303(2) or Not Required",
+    placeholder: "Type your answer...",
   },
   {
     id: "q3OffenceCategory",
@@ -116,23 +107,6 @@ function formatElapsed(seconds = 0) {
   return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
 }
 
-function toggleSectionValue(currentRaw, chipValue) {
-  const trimmed = String(currentRaw || "").trim();
-  if (chipValue === "Not Required") {
-    return trimmed === "Not Required" ? "" : "Not Required";
-  }
-
-  const existing = trimmed && trimmed !== "Not Required"
-    ? trimmed.split(",").map((s) => s.trim()).filter(Boolean)
-    : [];
-
-  const next = existing.includes(chipValue)
-    ? existing.filter((s) => s !== chipValue)
-    : [...existing, chipValue];
-
-  return next.join(", ");
-}
-
 /**
  * 5-question pre-registration quiz shown after the FIR training video
  * and immediately followed by Register FIR upon completion.
@@ -175,7 +149,7 @@ function FIRQuiz({ onBack, onComplete, onProceedToFIR, onRetake }) {
     if (!currentValue) {
       setError(
         question.type === "bns-input"
-          ? "Please enter a BNS section (or select Not Required) before continuing."
+          ? "Please enter your answer before continuing."
           : "Please select an option before continuing."
       );
       return;
@@ -238,11 +212,6 @@ function FIRQuiz({ onBack, onComplete, onProceedToFIR, onRetake }) {
     setSubmittedResult(null);
     onRetake?.();
   };
-
-  const selectedChips = String(answers.q2BnsSection || "")
-    .split(",")
-    .map((s) => s.trim())
-    .filter(Boolean);
 
   return (
     <div className="quiz-page">
@@ -337,7 +306,7 @@ function FIRQuiz({ onBack, onComplete, onProceedToFIR, onRetake }) {
               {question.type === "bns-input" ? (
                 <div className="fir-quiz-bns-wrap">
                   <label className="answer-label" htmlFor="fir-quiz-bns-input">
-                    BNS Section(s) <span>* Required</span>
+                    Your Answer <span>* Required</span>
                   </label>
                   <input
                     id="fir-quiz-bns-input"
@@ -348,32 +317,6 @@ function FIRQuiz({ onBack, onComplete, onProceedToFIR, onRetake }) {
                     placeholder={question.placeholder}
                     maxLength={120}
                   />
-
-                  <div className="fir-quiz-chips-wrap">
-                    <span className="fir-quiz-chips-label">
-                      Quick-select common BNS sections:
-                    </span>
-                    <div className="fir-quiz-chips">
-                      {BNS_QUICK_SECTIONS.map((chip) => {
-                        const active = selectedChips.includes(chip.value);
-                        return (
-                          <button
-                            key={chip.value}
-                            type="button"
-                            className={`fir-quiz-chip ${active ? "selected" : ""}`}
-                            onClick={() =>
-                              setAnswer(
-                                "q2BnsSection",
-                                toggleSectionValue(answers.q2BnsSection, chip.value)
-                              )
-                            }
-                          >
-                            {chip.label}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
                 </div>
               ) : (
                 <div
