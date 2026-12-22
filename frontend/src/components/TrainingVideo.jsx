@@ -1,4 +1,4 @@
-import { useState, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Play, Search, FileText, ChevronRight,
   ShieldCheck, Lock, Menu, X, SunMoon, Home, BookOpen,
@@ -8,6 +8,70 @@ import {
 
 import NavbarAccountAction from "./NavbarAccountAction";
 import "./TrainingVideo.css";
+
+const CASE_TRANSCRIPT_SEGMENTS = [
+  {
+    id: "header",
+    startRatio: 0,
+    label: "Complaint Header",
+    lines: [
+      "To,",
+      "The Station House Officer,",
+      "NPA Police Station, Shivarampally",
+      "Hyderabad",
+      "",
+      "Subject: Complaint regarding theft and suspected poisoning of my parents",
+    ],
+  },
+  {
+    id: "background",
+    startRatio: 0.12,
+    label: "Complainant Details",
+    lines: [
+      "I, Karishma Sundaram, Age 24, D/o Shubham Sundaram R/o 101, NPA Colony, Shivarampally. I have done B. Tech from Naraina. I have been working at the Wipro Call Center Gachibowli for the last 3 years, which is 25 kms away from my residence. My shift timings are from 11pm to 7am. The office cab picks me up at 10pm and drops back home at 8am. My father Shubham Sundaram aged 63 is a retired GHMC upper division clerk. My mother Sumitra Sundaram aged 57 is a housewife. My wedding is scheduled on 30 June 2026 with Govinda. I have no siblings.",
+    ],
+  },
+  {
+    id: "discovery",
+    startRatio: 0.34,
+    label: "Incident Discovery (8:00 AM)",
+    lines: [
+      "On 20th April 2026, as I reached back home at 8am, I rang the bell, but nobody came. I found the door to be closed but not latched. As I pushed, the door opened. In the hall, I found my parents lying on the floor in unconscious condition. My mother was in a supine position, and father was in a prone position. I tried to wake them up, but they were unresponsive. There were articles related to pooja scattered in the hall. I was not aware if they had done any pooja.",
+    ],
+  },
+  {
+    id: "bedroom",
+    startRatio: 0.56,
+    label: "Missing Cash & Phone (8:12 AM)",
+    lines: [
+      "I went outside to call my neighbour Mr. Imran S/o Irfan R/o 102, NPA Colony, Shivarampally. I called the ambulance at 8:12 AM. I then went inside the bedroom to get some cash which might be required for medical treatment. My father had kept 1 lakh cash in the almirah for my wedding expenses. But as I went inside the room, the area near the almirah was messed up, the almirah was open and the cash was missing. I also found my father's phone to be missing.",
+    ],
+  },
+  {
+    id: "hospital",
+    startRatio: 0.74,
+    label: "Hospital & Poisoning Suspected",
+    lines: [
+      "The ambulance reached at 8:30 AM. With the help of Imran and the ambulance driver, we shifted my parents to the ambulance. We reached NPA Hospital at 9:10 AM. The doctor started the treatment and he suspected that their condition might be due to poisoning. He advised me to visit the Police station to lodge an FIR.",
+    ],
+  },
+  {
+    id: "signoff",
+    startRatio: 0.88,
+    label: "FIR Request & Sign-off",
+    lines: [
+      "I took an auto from the hospital at 10:00 AM and reached NPA Police station at 10:20 AM.",
+      "",
+      "Therefore, I request you to kindly register an FIR and take immediate legal action against the perpetrators.",
+      "",
+      "Date: 20.04.2026",
+      "Place: NPA Police Station",
+      "",
+      "Yours Sincerely,",
+      "Karishma Sundaram",
+    ],
+  },
+];
 
 const videoData = [
   {
@@ -74,6 +138,8 @@ function TrainingVideo({
   onLogout,
 }) {
   const videoRef = useRef(null);
+  const transcriptListRef = useRef(null);
+  const segmentRefs = useRef([]);
 
   const [headerSearch, setHeaderSearch] = useState("");
   const [language, setLanguage] = useState("English");
@@ -129,6 +195,44 @@ function TrainingVideo({
 
   const handleHeaderSearch = e => {
     e.preventDefault();
+  };
+
+  const effectiveDuration = duration > 0 ? duration : 0;
+  const progressRatio = effectiveDuration > 0 ? currentTime / effectiveDuration : 0;
+
+  let activeSegmentIdx = 0;
+  for (let i = 0; i < CASE_TRANSCRIPT_SEGMENTS.length; i += 1) {
+    if (progressRatio >= CASE_TRANSCRIPT_SEGMENTS[i].startRatio) {
+      activeSegmentIdx = i;
+    }
+  }
+
+  useEffect(() => {
+    const listEl = transcriptListRef.current;
+    const itemEl = segmentRefs.current[activeSegmentIdx];
+    if (!listEl || !itemEl || currentTime <= 0) return;
+
+    const itemTop = itemEl.offsetTop - listEl.offsetTop;
+    const itemBottom = itemTop + itemEl.offsetHeight;
+    if (
+      itemTop < listEl.scrollTop ||
+      itemBottom > listEl.scrollTop + listEl.clientHeight
+    ) {
+      listEl.scrollTo({
+        top: Math.max(0, itemTop - 12),
+        behavior: "smooth",
+      });
+    }
+  }, [activeSegmentIdx, currentTime]);
+
+  const jumpToRatio = startRatio => {
+    const video = videoRef.current;
+    if (!video) return;
+    const targetTime =
+      effectiveDuration > 0 ? startRatio * effectiveDuration : 0;
+    video.currentTime = targetTime;
+    setCurrentTime(targetTime);
+    video.play()?.catch(() => {});
   };
 
   return (
@@ -373,6 +477,68 @@ function TrainingVideo({
               )}
 
             </section>
+
+            {/* SYNCED CASE COMPLAINT TRANSCRIPT */}
+
+            <aside className="transcript-card transcript-side-panel">
+              <div className="transcript-heading">
+                <div>
+                  <FileText size={20} color="#173d68" />
+                  <h3>Case Transcript</h3>
+                </div>
+                <span>WRITTEN COMPLAINT</span>
+              </div>
+
+              <div className="transcript-list" ref={transcriptListRef}>
+                {CASE_TRANSCRIPT_SEGMENTS.map((segment, idx) => {
+                  const isActive = idx === activeSegmentIdx;
+                  const cueSeconds =
+                    effectiveDuration > 0
+                      ? segment.startRatio * effectiveDuration
+                      : 0;
+
+                  return (
+                    <button
+                      type="button"
+                      key={segment.id}
+                      ref={el => {
+                        segmentRefs.current[idx] = el;
+                      }}
+                      className={`transcript-content ${isActive ? "active" : ""}`}
+                      onClick={() => jumpToRatio(segment.startRatio)}
+                    >
+                      <div className="transcript-meta-row">
+                        <span className="transcript-time">
+                          <Clock size={12} />
+                          {formatSeconds(cueSeconds)}
+                        </span>
+                        <span className="transcript-seg-label">
+                          {segment.label}
+                        </span>
+                      </div>
+
+                      <div className="transcript-lines">
+                        {segment.lines.map((line, lineIdx) =>
+                          line === "" ? (
+                            <div
+                              key={`${segment.id}-sp-${lineIdx}`}
+                              className="transcript-spacer"
+                            />
+                          ) : (
+                            <p key={`${segment.id}-ln-${lineIdx}`}>{line}</p>
+                          )
+                        )}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <small>
+                Transcript syncs as the video plays. Click any section to jump
+                the video to that point.
+              </small>
+            </aside>
 
           </div>
 
