@@ -11,6 +11,7 @@ import {
   DEFAULT_FIR_QUIZ,
   DEFAULT_SOC_CASE1_ASSESSMENT,
 } from "../utils/defaultAssessments.js";
+import { deleteUploadedVideoFileIfUnused } from "../middleware/uploadVideoMiddleware.js";
 
 const ALLOWED_QUESTION_TYPES = new Set([
   "mcq",
@@ -533,6 +534,25 @@ export const createVideo = asyncHandler(async (req, res) => {
   });
 });
 
+export const uploadVideoFile = asyncHandler(async (req, res) => {
+  if (!req.file) {
+    return res.status(400).json({
+      success: false,
+      message: "Please select a video file to upload.",
+    });
+  }
+
+  const videoUrl = `/uploads/videos/${req.file.filename}`;
+
+  res.status(201).json({
+    success: true,
+    message: "Video file uploaded successfully.",
+    videoUrl,
+    fileName: req.file.originalname,
+    sizeBytes: req.file.size,
+  });
+});
+
 export const updateVideo = asyncHandler(async (req, res) => {
   const video = await TrainingVideoItem.findById(req.params.id);
   if (!video) {
@@ -541,6 +561,8 @@ export const updateVideo = asyncHandler(async (req, res) => {
       message: "Training video not found.",
     });
   }
+
+  const previousVideoUrl = video.videoUrl;
 
   const {
     title,
@@ -563,6 +585,14 @@ export const updateVideo = asyncHandler(async (req, res) => {
 
   await video.save();
 
+  if (previousVideoUrl && previousVideoUrl !== video.videoUrl) {
+    await deleteUploadedVideoFileIfUnused(
+      previousVideoUrl,
+      TrainingVideoItem,
+      video._id
+    );
+  }
+
   res.status(200).json({
     success: true,
     message: "Training video updated.",
@@ -577,6 +607,10 @@ export const deleteVideo = asyncHandler(async (req, res) => {
       success: false,
       message: "Training video not found.",
     });
+  }
+
+  if (video.videoUrl) {
+    await deleteUploadedVideoFileIfUnused(video.videoUrl, TrainingVideoItem);
   }
 
   res.status(200).json({

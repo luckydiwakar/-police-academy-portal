@@ -12,6 +12,7 @@ import resultRoutes from "./routes/resultRoutes.js";
 import adminRoutes from "./routes/adminRoutes.js";
 import trainingRoutes from "./routes/trainingRoutes.js";
 import { ensureSeedData } from "./utils/ensureSeedData.js";
+import { UPLOAD_ROOT_DIR } from "./middleware/uploadVideoMiddleware.js";
 import { notFound, errorHandler } from "./middleware/errorMiddleware.js";
 
 dotenv.config();
@@ -91,6 +92,16 @@ app.use(
 );
 
 app.use(express.json({ limit: "1mb" }));
+
+app.use(
+  "/uploads",
+  express.static(UPLOAD_ROOT_DIR, {
+    setHeaders(res) {
+      res.setHeader("Accept-Ranges", "bytes");
+      res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
+    },
+  })
+);
 
 app.get("/", (req, res) => {
   res.json({

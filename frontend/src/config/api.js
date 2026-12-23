@@ -21,3 +21,15 @@ if (!resolvedApiBase && import.meta.env.PROD) {
 export const API_BASE =
   resolvedApiBase ||
   (import.meta.env.DEV ? "http://localhost:5000/api" : "/api");
+
+export const API_ORIGIN = API_BASE.replace(/\/api\/?$/, "");
+
+export function resolveMediaUrl(rawUrl) {
+  const value = String(rawUrl || "").trim();
+  if (!value) return "";
+  if (/^(https?:|blob:|data:)/i.test(value)) return value;
+  if (value.startsWith("/uploads/")) {
+    return API_ORIGIN ? `${API_ORIGIN}${value}` : value;
+  }
+  return value;
+}

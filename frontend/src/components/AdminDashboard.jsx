@@ -11,6 +11,7 @@ import {
   Eye,
   FileText,
   LayoutDashboard,
+  Link2,
   LogOut,
   PlayCircle,
   Plus,
@@ -20,13 +21,14 @@ import {
   ShieldCheck,
   SunMoon,
   Trash2,
+  Upload,
   UserPlus,
   Users,
   Video,
   X,
   XCircle,
 } from "lucide-react";
-import { API_BASE } from "../config/api";
+import { API_BASE, resolveMediaUrl } from "../config/api";
 import AdminQuizEditorModal from "./admin/AdminQuizEditorModal";
 import {
   buildNewQuestionRow,
@@ -85,6 +87,11 @@ function AdminDashboard({
   const [previewVideo, setPreviewVideo] = useState(null);
   const [videoModalOpen, setVideoModalOpen] = useState(false);
   const [editingVideoId, setEditingVideoId] = useState(null);
+  const [videoSourceMode, setVideoSourceMode] = useState("upload");
+  const [videoFile, setVideoFile] = useState(null);
+  const [videoLocalPreviewUrl, setVideoLocalPreviewUrl] = useState("");
+  const [videoUploading, setVideoUploading] = useState(false);
+  const [videoUploadProgress, setVideoUploadProgress] = useState(0);
   const [videoForm, setVideoForm] = useState({
     moduleSlug: "",
     title: "",
@@ -223,8 +230,38 @@ function AdminDashboard({
   };
 
   // VIDEO CRUD HANDLERS
+  const resetVideoFileSelection = useCallback(() => {
+    setVideoLocalPreviewUrl((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return "";
+    });
+    setVideoFile(null);
+    setVideoUploadProgress(0);
+    setVideoUploading(false);
+  }, []);
+
+  const closeVideoModal = () => {
+    if (videoUploading) return;
+    resetVideoFileSelection();
+    setVideoModalOpen(false);
+  };
+
+  const handleVideoFileChange = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setVideoLocalPreviewUrl((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return URL.createObjectURL(file);
+    });
+    setVideoFile(file);
+    setVideoUploadProgress(0);
+    setBanner({ type: "", message: "" });
+  };
+
   const openCreateVideoModal = () => {
+    resetVideoFileSelection();
     setEditingVideoId(null);
+    setVideoSourceMode("upload");
     setVideoForm({
       moduleSlug: "",
       title: "",
@@ -239,7 +276,9 @@ function AdminDashboard({
   };
 
   const openEditVideoModal = (vid) => {
+    resetVideoFileSelection();
     setEditingVideoId(vid._id);
+    setVideoSourceMode("upload");
     setVideoForm({
       moduleSlug: vid.moduleSlug || "",
       title: vid.title || "",
@@ -257,24 +296,84 @@ function AdminDashboard({
     e.preventDefault();
     setBanner({ type: "", message: "" });
     try {
+      let resolvedVideoUrl = String(videoForm.videoUrl || "").trim();
+
+      if (videoFile) {
+        setVideoUploading(true);
+        setVideoUploadProgress(0);
+        const formData = new FormData();
+        formData.append("video", videoFile);
+
+        const uploadRes = await axios.post(
+          `${API_BASE}/admin/videos/upload`,
+          formData,
+          {
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+            withCredentials: true,
+            onUploadProgress: (progressEvent) => {
+              if (!progressEvent.total) return;
+              const pct = Math.round(
+                (progressEvent.loaded * 100) / progressEvent.total
+              );
+              setVideoUploadProgress(pct);
+            },
+          }
+        );
+
+        if (!uploadRes.data?.videoUrl) {
+          throw new Error("Video upload did not return a file URL.");
+        }
+        resolvedVideoUrl = uploadRes.data.videoUrl;
+      }
+
+      if (!resolvedVideoUrl) {
+        setBanner({
+          type: "error",
+          message: "Please select a video file to upload or enter a video URL.",
+        });
+        setVideoUploading(false);
+        return;
+      }
+
+      const payload = {
+        ...videoForm,
+        videoUrl: resolvedVideoUrl,
+      };
+
       if (editingVideoId) {
         await axios.put(
           `${API_BASE}/admin/videos/${editingVideoId}`,
-          videoForm,
+          payload,
           authHeaders
         );
-        setBanner({ type: "success", message: "Training video updated." });
+        setBanner({
+          type: "success",
+          message: videoFile
+            ? "New video file uploaded and module updated."
+            : "Training video updated.",
+        });
       } else {
-        await axios.post(`${API_BASE}/admin/videos`, videoForm, authHeaders);
-        setBanner({ type: "success", message: "Training video added." });
+        await axios.post(`${API_BASE}/admin/videos`, payload, authHeaders);
+        setBanner({
+          type: "success",
+          message: videoFile
+            ? "Video file uploaded and training module created."
+            : "Training video added.",
+        });
       }
+      resetVideoFileSelection();
       setVideoModalOpen(false);
       handleManualRefresh();
     } catch (err) {
       setBanner({
         type: "error",
-        message: err.response?.data?.message || "Unable to save video.",
+        message:
+          err.response?.data?.message || err.message || "Unable to save video.",
       });
+    } finally {
+      setVideoUploading(false);
     }
   };
 
@@ -967,6 +1066,18 @@ function AdminDashboard({
                             </td>
                             <td className="adm-mono">{vid.moduleSlug}</td>
                             <td className="adm-mono adm-truncate">
+                              <span
+                                className={`adm-pill ${
+                                  String(vid.videoUrl || "").startsWith("/uploads/")
+                                    ? "pill-admin"
+                                    : "pill-user"
+                                }`}
+                                style={{ marginRight: 6 }}
+                              >
+                                {String(vid.videoUrl || "").startsWith("/uploads/")
+                                  ? "Uploaded File"
+                                  : "URL / Static"}
+                              </span>
                               {vid.videoUrl}
                             </td>
                             <td>{vid.durationLabel}</td>
@@ -1005,9 +1116,10 @@ function AdminDashboard({
                                   type="button"
                                   className="adm-act-btn"
                                   onClick={() => openEditVideoModal(vid)}
-                                  title="Edit video"
+                                  title="Edit or replace video file"
                                 >
                                   <Edit3 size={15} />
+                                  <span>Change Video</span>
                                 </button>
                                 <button
                                   type="button"
@@ -1471,7 +1583,7 @@ function AdminDashboard({
               </button>
             </div>
             <video
-              src={previewVideo.videoUrl}
+              src={resolveMediaUrl(previewVideo.videoUrl)}
               controls
               autoPlay
               className="adm-video-player"
@@ -1484,15 +1596,16 @@ function AdminDashboard({
       {/* ADD / EDIT VIDEO MODAL */}
       {videoModalOpen && (
         <div className="adm-modal-backdrop" role="dialog" aria-modal="true">
-          <div className="adm-modal">
+          <div className="adm-modal adm-modal-wide">
             <div className="adm-modal-head">
               <h3>
-                {editingVideoId ? "Edit Training Video" : "Add Training Video"}
+                {editingVideoId ? "Edit / Replace Training Video" : "Add Training Video"}
               </h3>
               <button
                 type="button"
                 className="adm-close-btn"
-                onClick={() => setVideoModalOpen(false)}
+                onClick={closeVideoModal}
+                disabled={videoUploading}
               >
                 <X size={18} />
               </button>
@@ -1518,21 +1631,112 @@ function AdminDashboard({
                     onChange={(e) =>
                       setVideoForm((p) => ({ ...p, moduleSlug: e.target.value }))
                     }
-                    placeholder="e.g. murder-soc"
+                    placeholder="e.g. murder-fir"
                     disabled={Boolean(editingVideoId)}
                   />
                 </div>
-                <div className="adm-field">
-                  <label>Video URL / Path</label>
+              </div>
+
+              <div className="adm-field">
+                <label>Video Source</label>
+                <div className="adm-source-tabs">
+                  <button
+                    type="button"
+                    className={`adm-source-tab ${
+                      videoSourceMode === "upload" ? "active" : ""
+                    }`}
+                    onClick={() => setVideoSourceMode("upload")}
+                  >
+                    <Upload size={15} />
+                    <span>Upload Video File from Computer</span>
+                  </button>
+                  <button
+                    type="button"
+                    className={`adm-source-tab ${
+                      videoSourceMode === "url" ? "active" : ""
+                    }`}
+                    onClick={() => setVideoSourceMode("url")}
+                  >
+                    <Link2 size={15} />
+                    <span>Use URL / Built-in Path</span>
+                  </button>
+                </div>
+
+                {videoSourceMode === "upload" ? (
+                  <div className="adm-upload-box">
+                    <label className="adm-upload-dropzone">
+                      <Upload size={22} />
+                      <div>
+                        <strong>
+                          {videoFile
+                            ? videoFile.name
+                            : "Choose video file (MP4, WebM, MOV, MKV — max 250 MB)"}
+                        </strong>
+                        <span>
+                          {videoFile
+                            ? `${(videoFile.size / (1024 * 1024)).toFixed(2)} MB selected — click Save Video to upload`
+                            : `Current file: ${videoForm.videoUrl || "None"}`}
+                        </span>
+                      </div>
+                      <input
+                        type="file"
+                        accept="video/mp4,video/webm,video/ogg,video/quicktime,.mp4,.webm,.mov,.m4v,.mkv,.ogg"
+                        onChange={handleVideoFileChange}
+                        disabled={videoUploading}
+                        hidden
+                      />
+                    </label>
+                    {videoFile && !videoUploading && (
+                      <button
+                        type="button"
+                        className="adm-act-btn adm-act-danger"
+                        onClick={resetVideoFileSelection}
+                      >
+                        <Trash2 size={14} />
+                        <span>Clear Selected File</span>
+                      </button>
+                    )}
+                    {videoUploading && (
+                      <div className="adm-upload-progress">
+                        <div className="adm-upload-progress-bar">
+                          <div style={{ width: `${videoUploadProgress}%` }} />
+                        </div>
+                        <span>Uploading video... {videoUploadProgress}%</span>
+                      </div>
+                    )}
+                  </div>
+                ) : (
                   <input
                     type="text"
                     value={videoForm.videoUrl}
                     onChange={(e) =>
                       setVideoForm((p) => ({ ...p, videoUrl: e.target.value }))
                     }
-                    required
+                    placeholder="/videos/investigation.mp4 or https://..."
+                  />
+                )}
+              </div>
+
+              {(videoLocalPreviewUrl || videoForm.videoUrl) && (
+                <div className="adm-field">
+                  <label>
+                    {videoLocalPreviewUrl
+                      ? "Selected File Preview"
+                      : "Current Video Preview"}
+                  </label>
+                  <video
+                    key={videoLocalPreviewUrl || videoForm.videoUrl}
+                    src={
+                      videoLocalPreviewUrl ||
+                      resolveMediaUrl(videoForm.videoUrl)
+                    }
+                    controls
+                    className="adm-video-player"
                   />
                 </div>
+              )}
+
+              <div className="adm-form-grid">
                 <div className="adm-field">
                   <label>Duration</label>
                   <input
@@ -1546,11 +1750,24 @@ function AdminDashboard({
                     }
                   />
                 </div>
+                <div className="adm-field">
+                  <label>Case Study</label>
+                  <input
+                    type="text"
+                    value={videoForm.caseStudy}
+                    onChange={(e) =>
+                      setVideoForm((p) => ({
+                        ...p,
+                        caseStudy: e.target.value,
+                      }))
+                    }
+                  />
+                </div>
               </div>
               <div className="adm-field">
                 <label>Description</label>
                 <textarea
-                  rows={3}
+                  rows={2}
                   value={videoForm.description}
                   onChange={(e) =>
                     setVideoForm((p) => ({ ...p, description: e.target.value }))
@@ -1567,8 +1784,16 @@ function AdminDashboard({
                 />
                 <span>Active & visible to trainees</span>
               </label>
-              <button type="submit" className="adm-primary-btn">
-                Save Video
+              <button
+                type="submit"
+                className="adm-primary-btn"
+                disabled={videoUploading}
+              >
+                {videoUploading
+                  ? `Uploading (${videoUploadProgress}%)...`
+                  : videoFile
+                    ? "Upload File & Save Video"
+                    : "Save Video"}
               </button>
             </form>
           </div>

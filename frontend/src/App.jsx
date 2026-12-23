@@ -322,12 +322,28 @@ function App() {
       },
     };
 
+    const slugAliases = {
+      "murder-search-seizure": ["murder-evidence"],
+      "murder-evidence": ["murder-search-seizure"],
+      "murder-witness-statements": ["murder-witness"],
+      "murder-witness": ["murder-witness-statements"],
+      "murder-forensic-reports": ["murder-forensic"],
+      "murder-forensic": ["murder-forensic-reports"],
+    };
+
     for (const vid of catalogVideos) {
       if (vid?.moduleSlug) {
-        base[vid.moduleSlug] = {
+        const entry = {
           title: vid.title || base[vid.moduleSlug]?.title || vid.moduleSlug,
           videoUrl: vid.videoUrl || "/videos/investigation.mp4",
         };
+        base[vid.moduleSlug] = entry;
+        for (const alias of slugAliases[vid.moduleSlug] || []) {
+          base[alias] = {
+            title: vid.title || base[alias]?.title || alias,
+            videoUrl: entry.videoUrl,
+          };
+        }
       }
     }
     return base;
@@ -472,6 +488,7 @@ function App() {
     }
 
     // FIR ("murder-fir") & other modules open their Training Video first
+    loadTrainingCatalog();
     setPreviousPage(slug);
     setQuizResult(null);
     savedQuizAttemptRef.current = false;
@@ -479,6 +496,7 @@ function App() {
   };
 
   const openTrainingVideoDirect = (slug) => {
+    loadTrainingCatalog();
     setPreviousPage(slug);
     setQuizResult(null);
     savedQuizAttemptRef.current = false;

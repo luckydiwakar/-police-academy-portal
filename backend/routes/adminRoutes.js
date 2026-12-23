@@ -18,8 +18,10 @@ import {
   updateAssessment,
   updateUserByAdmin,
   updateVideo,
+  uploadVideoFile,
 } from "../controllers/adminController.js";
 import { authorize, protect } from "../middleware/authMiddleware.js";
+import { uploadVideoSingle } from "../middleware/uploadVideoMiddleware.js";
 
 const router = Router();
 
@@ -38,6 +40,7 @@ router.put("/users/:id", updateUserByAdmin);
 router.delete("/users/:id", deleteUserByAdmin);
 
 router.get("/videos", getAllVideos);
+router.post("/videos/upload", uploadVideoSingle, uploadVideoFile);
 router.post("/videos", createVideo);
 router.put("/videos/:id", updateVideo);
 router.delete("/videos/:id", deleteVideo);

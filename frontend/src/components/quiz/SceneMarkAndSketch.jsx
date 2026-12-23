@@ -1091,11 +1091,11 @@ export function Q3SceneWorkspace({
               <thead>
                 <tr>
                   <th>#</th>
-                  <th>Area</th>
+                  <th>Place</th>
+                  <th>Exhibit</th>
                   <th>Description</th>
                   <th>Why Important</th>
                   <th>Actions</th>
-                  <th>Exhibit No.</th>
                 </tr>
               </thead>
               <tbody>

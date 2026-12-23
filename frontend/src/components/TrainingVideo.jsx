@@ -7,6 +7,7 @@ import {
 } from "lucide-react";
 
 import NavbarAccountAction from "./NavbarAccountAction";
+import { resolveMediaUrl } from "../config/api";
 import "./TrainingVideo.css";
 
 const CASE_TRANSCRIPT_SEGMENTS = [
@@ -148,8 +149,15 @@ function TrainingVideo({
   const [duration, setDuration] = useState(0);
   const [dark, setDark] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  const activeVideo =
-    videoData.find(v => v.src === videoUrl) || videoData[0];
+  const resolvedVideoUrl = resolveMediaUrl(
+    videoUrl || "/videos/investigation.mp4"
+  );
+  const matchedPreset = videoData.find((v) => v.src === videoUrl);
+  const activeVideo = {
+    id: resolvedVideoUrl || topic,
+    title: matchedPreset?.title || `${topic} Training Video`,
+    src: resolvedVideoUrl,
+  };
 
   const navItems = [
     { name: "Home", icon: Home, link: "/" },
