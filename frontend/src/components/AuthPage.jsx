@@ -98,8 +98,15 @@ function AuthPage({
     if (!["Male", "Female", "Other"].includes(signupForm.gender)) {
       return "Please select Gender (Male, Female, or Other).";
     }
-    if (signupForm.password.length < 6) {
-      return "Password must be at least 6 characters long.";
+    const pwd = signupForm.password;
+    if (pwd.length < 8) {
+      return "Password must be at least 8 characters long.";
+    }
+    if (!/[a-z]/.test(pwd) || !/[A-Z]/.test(pwd)) {
+      return "Password must include both uppercase and lowercase letters.";
+    }
+    if (!/[0-9!@#$%^&*()_+\-=[\]{};':"\\|,.<>/?]/.test(pwd)) {
+      return "Password must include at least one number or special character.";
     }
     return "";
   };
@@ -109,7 +116,7 @@ function AuthPage({
       return err.response.data.message;
     }
     if (!err.response) {
-      return `Unable to reach authentication server (${API_BASE}). Make sure backend server and MongoDB Atlas are running.`;
+      return "Unable to reach authentication server. Please check your connection and try again.";
     }
     return "Authentication request failed. Please try again.";
   };
@@ -515,7 +522,7 @@ function AuthPage({
                       name="password"
                       value={signupForm.password}
                       onChange={handleSignupChange}
-                      placeholder="Minimum 6 characters"
+                      placeholder="Min 8 chars (A-Z, a-z, 0-9 / symbol)"
                       autoComplete="new-password"
                       required
                     />

@@ -22,11 +22,12 @@ import {
 } from "../controllers/adminController.js";
 import { authorize, protect } from "../middleware/authMiddleware.js";
 import { uploadVideoSingle } from "../middleware/uploadVideoMiddleware.js";
+import { authLoginRateLimiter } from "../middleware/rateLimitMiddleware.js";
 
 const router = Router();
 
 // Separate admin authentication endpoint (strictly enforces role === "admin")
-router.post("/login", adminLogin);
+router.post("/login", authLoginRateLimiter, adminLogin);
 
 // Protected Admin-only APIs
 router.use(protect, authorize("admin"));

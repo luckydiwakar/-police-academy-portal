@@ -12,6 +12,7 @@ import {
   DEFAULT_SOC_CASE1_ASSESSMENT,
 } from "../utils/defaultAssessments.js";
 import { deleteUploadedVideoFileIfUnused } from "../middleware/uploadVideoMiddleware.js";
+import { validatePasswordStrength } from "../utils/passwordPolicy.js";
 
 const ALLOWED_QUESTION_TYPES = new Set([
   "mcq",
@@ -154,7 +155,7 @@ export const adminLogin = asyncHandler(async (req, res) => {
     .trim()
     .toLowerCase();
 
-  if (!resolvedId || !password) {
+  if (!resolvedId || typeof password !== "string" || !password) {
     return res.status(400).json({
       success: false,
       message: "Admin User ID (or Email) and password are required.",
@@ -163,7 +164,7 @@ export const adminLogin = asyncHandler(async (req, res) => {
 
   const user = await User.findOne({
     $or: [{ email: resolvedId }, { username: resolvedId }],
-  }).select("+password");
+  }).select("+password +failedLoginAttempts +lockUntil");
 
   if (!user) {
     return res.status(401).json({
@@ -172,8 +173,24 @@ export const adminLogin = asyncHandler(async (req, res) => {
     });
   }
 
+  if (user.isAccountLocked()) {
+    const mins = user.getLockRemainingMinutes();
+    return res.status(423).json({
+      success: false,
+      message: `Admin account temporarily locked due to multiple failed login attempts. Try again in ${mins} minute(s).`,
+    });
+  }
+
   const isMatch = await user.comparePassword(password);
   if (!isMatch) {
+    await user.recordFailedLogin();
+    if (user.isAccountLocked()) {
+      const mins = user.getLockRemainingMinutes();
+      return res.status(423).json({
+        success: false,
+        message: `Too many failed attempts. Account locked for ${mins} minute(s).`,
+      });
+    }
     return res.status(401).json({
       success: false,
       message: "Invalid Admin credentials.",
@@ -183,13 +200,14 @@ export const adminLogin = asyncHandler(async (req, res) => {
   if (user.role !== "admin") {
     return res.status(403).json({
       success: false,
-      message:
-        "Access denied: this account is a standard Officer account, not an Admin. Use Officer Login instead.",
+      message: "Access denied: Administrator privileges required.",
     });
   }
 
+  await user.resetLoginSecurity();
+
   const token = generateToken(user);
-  attachAuthCookie(res, token);
+  attachAuthCookie(res, token, "admin");
 
   res.status(200).json({
     success: true,
@@ -358,6 +376,14 @@ export const createUserByAdmin = asyncHandler(async (req, res) => {
     });
   }
 
+  const passwordError = validatePasswordStrength(password);
+  if (passwordError) {
+    return res.status(400).json({
+      success: false,
+      message: passwordError,
+    });
+  }
+
   const existing = await User.findOne({
     $or: cleanUsername
       ? [{ email: cleanEmail }, { username: cleanUsername }]
@@ -415,10 +441,29 @@ export const updateUserByAdmin = asyncHandler(async (req, res) => {
   if (designation !== undefined) user.designation = String(designation).trim();
   if (mobileNumber !== undefined) user.mobileNumber = String(mobileNumber).trim();
   if (gender !== undefined) user.gender = normalizeGender(gender);
-  if (role === "user" || role === "admin") user.role = role;
+  if (role === "user" || role === "admin") {
+    if (user.role !== role) {
+      user.role = role;
+      user.tokenVersion = (user.tokenVersion ?? 0) + 1;
+    }
+  }
   if (username !== undefined) {
     const clean = String(username).trim().toLowerCase();
-    user.username = clean || undefined;
+    if (clean) {
+      const conflict = await User.findOne({
+        username: clean,
+        _id: { $ne: user._id },
+      });
+      if (conflict) {
+        return res.status(409).json({
+          success: false,
+          message: "This User ID / Username is already assigned to another account.",
+        });
+      }
+      user.username = clean;
+    } else {
+      user.username = undefined;
+    }
   }
 
   await user.save();

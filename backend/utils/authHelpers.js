@@ -12,13 +12,16 @@ function getAuthCookieOptions() {
     httpOnly: true,
     sameSite: isProd ? "none" : "lax",
     secure: isProd,
+    path: "/",
   };
 }
 
-export function attachAuthCookie(res, token) {
+export function attachAuthCookie(res, token, role = "user") {
+  const maxAge =
+    role === "admin" ? 8 * 60 * 60 * 1000 : 24 * 60 * 60 * 1000;
   res.cookie("token", token, {
     ...getAuthCookieOptions(),
-    maxAge: 7 * 24 * 60 * 60 * 1000,
+    maxAge,
   });
 }
 

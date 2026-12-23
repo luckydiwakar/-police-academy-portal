@@ -6,12 +6,14 @@ import {
   Award,
   BookOpen,
   CheckCircle2,
+  ChevronRight,
   ClipboardCheck,
   Edit3,
   Eye,
+  FilePlus,
   FileText,
+  FolderOpen,
   LayoutDashboard,
-  Link2,
   LogOut,
   PlayCircle,
   Plus,
@@ -21,7 +23,6 @@ import {
   ShieldCheck,
   SunMoon,
   Trash2,
-  Upload,
   UserPlus,
   Users,
   Video,
@@ -29,7 +30,10 @@ import {
   XCircle,
 } from "lucide-react";
 import { API_BASE, resolveMediaUrl } from "../config/api";
+import AdminCaseWorkspace from "./admin/AdminCaseWorkspace";
 import AdminQuizEditorModal from "./admin/AdminQuizEditorModal";
+import VideoModuleEditor from "./admin/VideoModuleEditor";
+import { MURDER_MODULES } from "./admin/caseCatalogMeta";
 import {
   buildNewQuestionRow,
   mapAssessmentToEditorForm,
@@ -64,8 +68,63 @@ function AdminDashboard({
   onCatalogUpdated,
   onLogout,
   onUnauthorized,
+  adminNav = null,
+  onUpdateAdminNav,
+  adminPopSyncRef,
 }) {
-  const [activeTab, setActiveTab] = useState("overview");
+  const [localAdminNav, setLocalAdminNav] = useState({
+    tab: "cases",
+    caseSlug: null,
+    murderCaseId: null,
+    moduleSlug: null,
+  });
+  const currentAdminNav = adminNav || localAdminNav;
+  const activeTab = currentAdminNav.tab || "cases";
+  const selectedCaseSlug = currentAdminNav.caseSlug || null;
+  const selectedMurderCaseId = currentAdminNav.murderCaseId || null;
+  const selectedModuleSlug = currentAdminNav.moduleSlug || null;
+
+  const updateAdminNavState = useCallback(
+    (updaterOrNext, options = {}) => {
+      const next =
+        typeof updaterOrNext === "function"
+          ? updaterOrNext(currentAdminNav)
+          : { ...currentAdminNav, ...updaterOrNext };
+      if (onUpdateAdminNav) {
+        onUpdateAdminNav(next, options);
+      } else {
+        setLocalAdminNav(next);
+      }
+      if (options.scrollToTop !== false) {
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
+    },
+    [currentAdminNav, onUpdateAdminNav]
+  );
+
+  const setActiveTab = useCallback(
+    (tabOrUpdater) => {
+      updateAdminNavState((prev) => {
+        const nextTab =
+          typeof tabOrUpdater === "function"
+            ? tabOrUpdater(prev.tab)
+            : tabOrUpdater;
+        if (nextTab === "cases" && prev.tab === "cases") {
+          return {
+            tab: "cases",
+            caseSlug: null,
+            murderCaseId: null,
+            moduleSlug: null,
+          };
+        }
+        return {
+          ...prev,
+          tab: nextTab,
+        };
+      });
+    },
+    [updateAdminNavState]
+  );
   const [loading, setLoading] = useState(() => Boolean(token));
   const [refreshing, setRefreshing] = useState(false);
   const [banner, setBanner] = useState({ type: "", message: "" });
@@ -76,6 +135,37 @@ function AdminDashboard({
   const [assessments, setAssessments] = useState([]);
   const [results, setResults] = useState([]);
   const [firs, setFirs] = useState([]);
+
+  // Inline Module Workspace state (FIR / SOC / Module Video)
+  const [inlineQuizId, setInlineQuizId] = useState(null);
+  const [inlineQuizExpandedMap, setInlineQuizExpandedMap] = useState({});
+  const [inlineQuizSaving, setInlineQuizSaving] = useState(false);
+  const [inlineQuizForm, setInlineQuizForm] = useState({
+    slug: "",
+    quizKind: "custom",
+    isBuiltInFirQuiz: false,
+    isBuiltInCase1: false,
+    assessmentName: "",
+    moduleCategory: "Murder Investigation",
+    description: "",
+    durationMinutes: 30,
+    totalMarks: 10,
+    passingPercentage: 60,
+    status: "published",
+    questions: [],
+  });
+
+  const [inlineVideoId, setInlineVideoId] = useState(null);
+  const [inlineVideoForm, setInlineVideoForm] = useState({
+    moduleSlug: "",
+    title: "",
+    caseStudy: "Murder Investigation",
+    videoUrl: "/videos/investigation.mp4",
+    durationLabel: "12 mins",
+    description: "",
+    isActive: true,
+    order: 0,
+  });
 
   // Filters
   const [userQuery, setUserQuery] = useState("");
@@ -141,25 +231,105 @@ function AdminDashboard({
   const onUnauthorizedRef = useRef(onUnauthorized);
   const onCatalogUpdatedRef = useRef(onCatalogUpdated);
 
+  const selectedModuleRef = useRef(selectedModuleSlug);
+
   useEffect(() => {
     onUnauthorizedRef.current = onUnauthorized;
     onCatalogUpdatedRef.current = onCatalogUpdated;
-  }, [onUnauthorized, onCatalogUpdated]);
+    selectedModuleRef.current = selectedModuleSlug;
+  }, [onUnauthorized, onCatalogUpdated, selectedModuleSlug]);
 
   const authHeaders = useMemo(
     () => ({ headers: { Authorization: `Bearer ${token}` }, withCredentials: true }),
     [token]
   );
 
-  const applyFetchedAdminBundle = useCallback((bundle) => {
-    setOverview(bundle.overview);
-    setUsers(bundle.users || []);
-    setVideos(bundle.videos || []);
-    setAssessments(bundle.assessments || []);
-    setResults(bundle.results || []);
-    setFirs(bundle.firs || []);
-    onCatalogUpdatedRef.current?.();
+  const resetVideoFileSelection = useCallback(() => {
+    setVideoLocalPreviewUrl((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return "";
+    });
+    setVideoFile(null);
+    setVideoUploadProgress(0);
+    setVideoUploading(false);
   }, []);
+
+  const syncInlineModuleForms = useCallback(
+    (moduleSlug, videosList, assessmentsList) => {
+      if (!moduleSlug) return;
+      const modMeta = MURDER_MODULES.find((m) => m.moduleSlug === moduleSlug);
+
+      const matchedVid = (videosList || []).find(
+        (v) => v.moduleSlug === moduleSlug
+      );
+      setInlineVideoId(matchedVid?._id || null);
+      setInlineVideoForm({
+        moduleSlug,
+        title: matchedVid?.title || modMeta?.title || moduleSlug,
+        caseStudy: matchedVid?.caseStudy || "Murder Investigation",
+        videoUrl: matchedVid?.videoUrl || "/videos/investigation.mp4",
+        durationLabel: matchedVid?.durationLabel || "12 mins",
+        description: matchedVid?.description || modMeta?.description || "",
+        isActive: matchedVid ? matchedVid.isActive !== false : true,
+        order: matchedVid?.order || 0,
+      });
+
+      const targetAssessmentSlug =
+        modMeta?.assessmentSlug ||
+        (moduleSlug === "murder-fir"
+          ? "fir-pre-quiz"
+          : moduleSlug === "murder-soc"
+            ? "murder-soc-case-1"
+            : null);
+
+      const matchedAssessment = targetAssessmentSlug
+        ? (assessmentsList || []).find(
+            (a) =>
+              a.slug === targetAssessmentSlug ||
+              (targetAssessmentSlug === "fir-pre-quiz" && a.isBuiltInFirQuiz) ||
+              (targetAssessmentSlug === "murder-soc-case-1" && a.isBuiltInCase1)
+          )
+        : null;
+
+      if (matchedAssessment) {
+        const mapped = mapAssessmentToEditorForm(matchedAssessment);
+        setInlineQuizId(matchedAssessment._id);
+        setInlineQuizForm(mapped);
+        const expanded = {};
+        if (mapped.questions.length <= 6) {
+          mapped.questions.forEach((_, idx) => {
+            expanded[idx] = true;
+          });
+        } else if (mapped.questions.length > 0) {
+          expanded[0] = true;
+        }
+        setInlineQuizExpandedMap(expanded);
+      } else {
+        setInlineQuizId(null);
+      }
+    },
+    []
+  );
+
+  const applyFetchedAdminBundle = useCallback(
+    (bundle) => {
+      setOverview(bundle.overview);
+      setUsers(bundle.users || []);
+      setVideos(bundle.videos || []);
+      setAssessments(bundle.assessments || []);
+      setResults(bundle.results || []);
+      setFirs(bundle.firs || []);
+      if (selectedModuleRef.current) {
+        syncInlineModuleForms(
+          selectedModuleRef.current,
+          bundle.videos || [],
+          bundle.assessments || []
+        );
+      }
+      onCatalogUpdatedRef.current?.();
+    },
+    [syncInlineModuleForms]
+  );
 
   const fetchAllAdminData = useCallback(async () => {
     const [ovRes, usrRes, vidRes, qzRes, resRes, firRes] = await Promise.all([
@@ -230,16 +400,6 @@ function AdminDashboard({
   };
 
   // VIDEO CRUD HANDLERS
-  const resetVideoFileSelection = useCallback(() => {
-    setVideoLocalPreviewUrl((prev) => {
-      if (prev) URL.revokeObjectURL(prev);
-      return "";
-    });
-    setVideoFile(null);
-    setVideoUploadProgress(0);
-    setVideoUploading(false);
-  }, []);
-
   const closeVideoModal = () => {
     if (videoUploading) return;
     resetVideoFileSelection();
@@ -258,14 +418,17 @@ function AdminDashboard({
     setBanner({ type: "", message: "" });
   };
 
-  const openCreateVideoModal = () => {
+  const openCreateVideoModal = (defaultCaseStudy = "Murder Investigation") => {
     resetVideoFileSelection();
     setEditingVideoId(null);
     setVideoSourceMode("upload");
     setVideoForm({
       moduleSlug: "",
       title: "",
-      caseStudy: "Murder Investigation",
+      caseStudy:
+        typeof defaultCaseStudy === "string"
+          ? defaultCaseStudy
+          : "Murder Investigation",
       videoUrl: "/videos/investigation.mp4",
       durationLabel: "12 mins",
       description: "",
@@ -292,11 +455,10 @@ function AdminDashboard({
     setVideoModalOpen(true);
   };
 
-  const handleSaveVideo = async (e) => {
-    e.preventDefault();
+  const saveVideoWithForm = async (targetVideoId, targetForm, closeModalOnSuccess) => {
     setBanner({ type: "", message: "" });
     try {
-      let resolvedVideoUrl = String(videoForm.videoUrl || "").trim();
+      let resolvedVideoUrl = String(targetForm.videoUrl || "").trim();
 
       if (videoFile) {
         setVideoUploading(true);
@@ -338,13 +500,13 @@ function AdminDashboard({
       }
 
       const payload = {
-        ...videoForm,
+        ...targetForm,
         videoUrl: resolvedVideoUrl,
       };
 
-      if (editingVideoId) {
+      if (targetVideoId) {
         await axios.put(
-          `${API_BASE}/admin/videos/${editingVideoId}`,
+          `${API_BASE}/admin/videos/${targetVideoId}`,
           payload,
           authHeaders
         );
@@ -364,7 +526,9 @@ function AdminDashboard({
         });
       }
       resetVideoFileSelection();
-      setVideoModalOpen(false);
+      if (closeModalOnSuccess) {
+        setVideoModalOpen(false);
+      }
       handleManualRefresh();
     } catch (err) {
       setBanner({
@@ -375,6 +539,16 @@ function AdminDashboard({
     } finally {
       setVideoUploading(false);
     }
+  };
+
+  const handleSaveVideo = async (e) => {
+    e.preventDefault();
+    await saveVideoWithForm(editingVideoId, videoForm, true);
+  };
+
+  const handleSaveInlineVideo = async (e) => {
+    e.preventDefault();
+    await saveVideoWithForm(inlineVideoId, inlineVideoForm, false);
   };
 
   const handleDeleteVideo = async (vid) => {
@@ -391,7 +565,7 @@ function AdminDashboard({
   };
 
   // QUIZ / ASSESSMENT CRUD HANDLERS
-  const openCreateQuizModal = () => {
+  const openCreateQuizModal = (defaultCategory = "Murder Investigation") => {
     setEditingQuizId(null);
     setQuizForm({
       slug: "",
@@ -399,7 +573,10 @@ function AdminDashboard({
       isBuiltInFirQuiz: false,
       isBuiltInCase1: false,
       assessmentName: "",
-      moduleCategory: "Murder Investigation",
+      moduleCategory:
+        typeof defaultCategory === "string"
+          ? defaultCategory
+          : "Murder Investigation",
       description: "",
       durationMinutes: 30,
       totalMarks: 10,
@@ -469,6 +646,134 @@ function AdminDashboard({
       setQuizSaving(false);
     }
   };
+
+  const handleSaveInlineQuiz = async (e) => {
+    e.preventDefault();
+    if (!inlineQuizId) return;
+    setBanner({ type: "", message: "" });
+    const payload = serializeQuizFormForApi(inlineQuizForm);
+    if (payload.questions.some((q) => !q.prompt)) {
+      setBanner({
+        type: "error",
+        message: "Every question must have non-empty question text.",
+      });
+      return;
+    }
+    setInlineQuizSaving(true);
+    try {
+      await axios.put(
+        `${API_BASE}/admin/assessments/${inlineQuizId}`,
+        payload,
+        authHeaders
+      );
+      setBanner({
+        type: "success",
+        message: `"${payload.assessmentName}" saved and synced live.`,
+      });
+      handleManualRefresh();
+    } catch (err) {
+      setBanner({
+        type: "error",
+        message: err.response?.data?.message || "Unable to save quiz assessment.",
+      });
+    } finally {
+      setInlineQuizSaving(false);
+    }
+  };
+
+  const handleResetInlineQuiz = async () => {
+    if (!inlineQuizId) return;
+    if (
+      !window.confirm(
+        `Restore "${inlineQuizForm.assessmentName}" back to its default questions?`
+      )
+    ) {
+      return;
+    }
+    setBanner({ type: "", message: "" });
+    setInlineQuizSaving(true);
+    try {
+      const res = await axios.post(
+        `${API_BASE}/admin/assessments/${inlineQuizId}/reset`,
+        {},
+        authHeaders
+      );
+      if (res.data?.assessment) {
+        setInlineQuizForm(mapAssessmentToEditorForm(res.data.assessment));
+      }
+      setBanner({
+        type: "success",
+        message:
+          res.data?.message || "Assessment restored to default questions.",
+      });
+      handleManualRefresh();
+    } catch (err) {
+      setBanner({
+        type: "error",
+        message:
+          err.response?.data?.message || "Unable to restore default questions.",
+      });
+    } finally {
+      setInlineQuizSaving(false);
+    }
+  };
+
+  const handleSelectCase = (caseSlug) => {
+    resetVideoFileSelection();
+    updateAdminNavState({
+      tab: "cases",
+      caseSlug: caseSlug || null,
+      murderCaseId: null,
+      moduleSlug: null,
+    });
+    setBanner({ type: "", message: "" });
+  };
+
+  const handleSelectMurderCase = (murderCaseId) => {
+    resetVideoFileSelection();
+    updateAdminNavState((prev) => ({
+      ...prev,
+      tab: "cases",
+      murderCaseId: murderCaseId || null,
+      moduleSlug: null,
+    }));
+    setBanner({ type: "", message: "" });
+  };
+
+  const handleSelectModule = (moduleSlug) => {
+    resetVideoFileSelection();
+    setVideoSourceMode("upload");
+    updateAdminNavState((prev) => ({
+      ...prev,
+      tab: "cases",
+      moduleSlug: moduleSlug || null,
+    }));
+    setBanner({ type: "", message: "" });
+    if (moduleSlug) {
+      syncInlineModuleForms(moduleSlug, videos, assessments);
+    }
+  };
+
+  useEffect(() => {
+    if (!adminPopSyncRef) return undefined;
+    adminPopSyncRef.current = (restoredNav) => {
+      resetVideoFileSelection();
+      setBanner({ type: "", message: "" });
+      if (restoredNav?.moduleSlug) {
+        setVideoSourceMode("upload");
+        syncInlineModuleForms(restoredNav.moduleSlug, videos, assessments);
+      }
+    };
+    return () => {
+      adminPopSyncRef.current = null;
+    };
+  }, [
+    adminPopSyncRef,
+    assessments,
+    resetVideoFileSelection,
+    syncInlineModuleForms,
+    videos,
+  ]);
 
   const handleResetQuiz = async (qz) => {
     const targetId = qz?._id || editingQuizId;
@@ -747,6 +1052,7 @@ function AdminDashboard({
       <nav className="adm-subnav" aria-label="Admin sections">
         <div className="adm-subnav-inner">
           {[
+            { id: "cases", label: "Investigation", icon: FolderOpen },
             { id: "overview", label: "Overview", icon: LayoutDashboard },
             { id: "videos", label: `Videos (${videos.length})`, icon: Video },
             {
@@ -802,6 +1108,103 @@ function AdminDashboard({
           <div className="adm-loading">Loading Admin Dashboard data...</div>
         ) : (
           <>
+            {/* CASE STUDIES & MODULES WORKSPACE (CARD-DRIVEN) */}
+            {activeTab === "cases" && (
+              <div className="adm-stack">
+                {!selectedCaseSlug && (
+                  <section className="adm-kpi-grid">
+                    <article className="adm-kpi-card">
+                      <div className="adm-kpi-icon kpi-blue">
+                        <Users size={22} />
+                      </div>
+                      <div>
+                        <span>Registered Accounts</span>
+                        <strong>{stats.totalAccounts}</strong>
+                        <p>
+                          {stats.totalUsers} Officers • {stats.totalAdmins} Admin
+                        </p>
+                      </div>
+                    </article>
+                    <article className="adm-kpi-card">
+                      <div className="adm-kpi-icon kpi-gold">
+                        <Video size={22} />
+                      </div>
+                      <div>
+                        <span>Training Videos</span>
+                        <strong>{stats.totalVideos}</strong>
+                        <p>{stats.activeVideos} active on portal</p>
+                      </div>
+                    </article>
+                    <article className="adm-kpi-card">
+                      <div className="adm-kpi-icon kpi-green">
+                        <Award size={22} />
+                      </div>
+                      <div>
+                        <span>Quiz Submissions</span>
+                        <strong>{stats.totalResults}</strong>
+                        <p>
+                          {stats.passRate}% pass rate ({stats.totalAssessments}{" "}
+                          quizzes)
+                        </p>
+                      </div>
+                    </article>
+                    <article className="adm-kpi-card">
+                      <div className="adm-kpi-icon kpi-purple">
+                        <FileText size={22} />
+                      </div>
+                      <div>
+                        <span>FIR Submissions</span>
+                        <strong>{stats.totalFirs}</strong>
+                        <p>Saved in MongoDB quizDB</p>
+                      </div>
+                    </article>
+                  </section>
+                )}
+
+                <AdminCaseWorkspace
+                  selectedCaseSlug={selectedCaseSlug}
+                  selectedMurderCaseId={selectedMurderCaseId}
+                  selectedModuleSlug={selectedModuleSlug}
+                  onSelectCase={handleSelectCase}
+                  onSelectMurderCase={handleSelectMurderCase}
+                  onSelectModule={handleSelectModule}
+                  videos={videos}
+                  assessments={assessments}
+                  results={results}
+                  firs={firs}
+                  onOpenTrainingVideo={onOpenTrainingVideo}
+                  onOpenQuiz={onOpenQuiz}
+                  onOpenFIRQuiz={onOpenFIRQuiz}
+                  onOpenFIRs={onOpenFIRs}
+                  onOpenCreateVideoForCase={openCreateVideoModal}
+                  onOpenCreateQuizForCase={openCreateQuizModal}
+                  onOpenEditVideoModal={openEditVideoModal}
+                  onOpenEditQuizModal={openEditQuizModal}
+                  inlineQuizId={inlineQuizId}
+                  inlineQuizForm={inlineQuizForm}
+                  setInlineQuizForm={setInlineQuizForm}
+                  inlineQuizExpandedMap={inlineQuizExpandedMap}
+                  setInlineQuizExpandedMap={setInlineQuizExpandedMap}
+                  inlineQuizSaving={inlineQuizSaving}
+                  onSaveInlineQuiz={handleSaveInlineQuiz}
+                  onResetInlineQuiz={handleResetInlineQuiz}
+                  inlineVideoId={inlineVideoId}
+                  inlineVideoForm={inlineVideoForm}
+                  setInlineVideoForm={setInlineVideoForm}
+                  videoSourceMode={videoSourceMode}
+                  setVideoSourceMode={setVideoSourceMode}
+                  videoFile={videoFile}
+                  videoLocalPreviewUrl={videoLocalPreviewUrl}
+                  videoUploading={videoUploading}
+                  videoUploadProgress={videoUploadProgress}
+                  onVideoFileChange={handleVideoFileChange}
+                  onClearVideoFile={resetVideoFileSelection}
+                  onSaveInlineVideo={handleSaveInlineVideo}
+                  onPreviewVideo={setPreviewVideo}
+                />
+              </div>
+            )}
+
             {/* OVERVIEW TAB */}
             {activeTab === "overview" && (
               <div className="adm-stack">
@@ -861,8 +1264,8 @@ function AdminDashboard({
                     <div>
                       <h2>Quick Administrative Controls</h2>
                       <p>
-                        Jump straight to Videos, Quizzes, Users, or live Case
-                        modules
+                        Open Case Studies (Murder → FIR / SOC) or jump to any
+                        section
                       </p>
                     </div>
                   </div>
@@ -870,18 +1273,41 @@ function AdminDashboard({
                     <button
                       type="button"
                       className="adm-quick-btn"
-                      onClick={() => setActiveTab("videos")}
+                      onClick={() => {
+                        setActiveTab("cases");
+                        handleSelectCase("murder");
+                      }}
                     >
-                      <Video size={18} />
-                      <span>Manage Training Videos</span>
+                      <FilePlus size={18} />
+                      <span>Open Murder Case Controls</span>
                     </button>
                     <button
                       type="button"
                       className="adm-quick-btn"
-                      onClick={() => setActiveTab("quizzes")}
+                      onClick={() => {
+                        setActiveTab("cases");
+                        handleSelectCase("murder");
+                        handleSelectMurderCase("murder-1");
+                        handleSelectModule("murder-soc");
+                      }}
                     >
                       <ClipboardCheck size={18} />
-                      <span>Manage Quizzes & Results</span>
+                      <span>Operate SOC Module</span>
+                      <ChevronRight size={15} />
+                    </button>
+                    <button
+                      type="button"
+                      className="adm-quick-btn"
+                      onClick={() => {
+                        setActiveTab("cases");
+                        handleSelectCase("murder");
+                        handleSelectMurderCase("murder-1");
+                        handleSelectModule("murder-fir");
+                      }}
+                    >
+                      <FileText size={18} />
+                      <span>Operate FIR Module</span>
+                      <ChevronRight size={15} />
                     </button>
                     <button
                       type="button"
@@ -1599,7 +2025,9 @@ function AdminDashboard({
           <div className="adm-modal adm-modal-wide">
             <div className="adm-modal-head">
               <h3>
-                {editingVideoId ? "Edit / Replace Training Video" : "Add Training Video"}
+                {editingVideoId
+                  ? "Edit / Replace Training Video"
+                  : "Add Training Video"}
               </h3>
               <button
                 type="button"
@@ -1610,192 +2038,20 @@ function AdminDashboard({
                 <X size={18} />
               </button>
             </div>
-            <form className="adm-form" onSubmit={handleSaveVideo}>
-              <div className="adm-form-grid">
-                <div className="adm-field">
-                  <label>Video Title</label>
-                  <input
-                    type="text"
-                    value={videoForm.title}
-                    onChange={(e) =>
-                      setVideoForm((p) => ({ ...p, title: e.target.value }))
-                    }
-                    required
-                  />
-                </div>
-                <div className="adm-field">
-                  <label>Module Slug</label>
-                  <input
-                    type="text"
-                    value={videoForm.moduleSlug}
-                    onChange={(e) =>
-                      setVideoForm((p) => ({ ...p, moduleSlug: e.target.value }))
-                    }
-                    placeholder="e.g. murder-fir"
-                    disabled={Boolean(editingVideoId)}
-                  />
-                </div>
-              </div>
-
-              <div className="adm-field">
-                <label>Video Source</label>
-                <div className="adm-source-tabs">
-                  <button
-                    type="button"
-                    className={`adm-source-tab ${
-                      videoSourceMode === "upload" ? "active" : ""
-                    }`}
-                    onClick={() => setVideoSourceMode("upload")}
-                  >
-                    <Upload size={15} />
-                    <span>Upload Video File from Computer</span>
-                  </button>
-                  <button
-                    type="button"
-                    className={`adm-source-tab ${
-                      videoSourceMode === "url" ? "active" : ""
-                    }`}
-                    onClick={() => setVideoSourceMode("url")}
-                  >
-                    <Link2 size={15} />
-                    <span>Use URL / Built-in Path</span>
-                  </button>
-                </div>
-
-                {videoSourceMode === "upload" ? (
-                  <div className="adm-upload-box">
-                    <label className="adm-upload-dropzone">
-                      <Upload size={22} />
-                      <div>
-                        <strong>
-                          {videoFile
-                            ? videoFile.name
-                            : "Choose video file (MP4, WebM, MOV, MKV — max 250 MB)"}
-                        </strong>
-                        <span>
-                          {videoFile
-                            ? `${(videoFile.size / (1024 * 1024)).toFixed(2)} MB selected — click Save Video to upload`
-                            : `Current file: ${videoForm.videoUrl || "None"}`}
-                        </span>
-                      </div>
-                      <input
-                        type="file"
-                        accept="video/mp4,video/webm,video/ogg,video/quicktime,.mp4,.webm,.mov,.m4v,.mkv,.ogg"
-                        onChange={handleVideoFileChange}
-                        disabled={videoUploading}
-                        hidden
-                      />
-                    </label>
-                    {videoFile && !videoUploading && (
-                      <button
-                        type="button"
-                        className="adm-act-btn adm-act-danger"
-                        onClick={resetVideoFileSelection}
-                      >
-                        <Trash2 size={14} />
-                        <span>Clear Selected File</span>
-                      </button>
-                    )}
-                    {videoUploading && (
-                      <div className="adm-upload-progress">
-                        <div className="adm-upload-progress-bar">
-                          <div style={{ width: `${videoUploadProgress}%` }} />
-                        </div>
-                        <span>Uploading video... {videoUploadProgress}%</span>
-                      </div>
-                    )}
-                  </div>
-                ) : (
-                  <input
-                    type="text"
-                    value={videoForm.videoUrl}
-                    onChange={(e) =>
-                      setVideoForm((p) => ({ ...p, videoUrl: e.target.value }))
-                    }
-                    placeholder="/videos/investigation.mp4 or https://..."
-                  />
-                )}
-              </div>
-
-              {(videoLocalPreviewUrl || videoForm.videoUrl) && (
-                <div className="adm-field">
-                  <label>
-                    {videoLocalPreviewUrl
-                      ? "Selected File Preview"
-                      : "Current Video Preview"}
-                  </label>
-                  <video
-                    key={videoLocalPreviewUrl || videoForm.videoUrl}
-                    src={
-                      videoLocalPreviewUrl ||
-                      resolveMediaUrl(videoForm.videoUrl)
-                    }
-                    controls
-                    className="adm-video-player"
-                  />
-                </div>
-              )}
-
-              <div className="adm-form-grid">
-                <div className="adm-field">
-                  <label>Duration</label>
-                  <input
-                    type="text"
-                    value={videoForm.durationLabel}
-                    onChange={(e) =>
-                      setVideoForm((p) => ({
-                        ...p,
-                        durationLabel: e.target.value,
-                      }))
-                    }
-                  />
-                </div>
-                <div className="adm-field">
-                  <label>Case Study</label>
-                  <input
-                    type="text"
-                    value={videoForm.caseStudy}
-                    onChange={(e) =>
-                      setVideoForm((p) => ({
-                        ...p,
-                        caseStudy: e.target.value,
-                      }))
-                    }
-                  />
-                </div>
-              </div>
-              <div className="adm-field">
-                <label>Description</label>
-                <textarea
-                  rows={2}
-                  value={videoForm.description}
-                  onChange={(e) =>
-                    setVideoForm((p) => ({ ...p, description: e.target.value }))
-                  }
-                />
-              </div>
-              <label className="adm-checkbox-row">
-                <input
-                  type="checkbox"
-                  checked={videoForm.isActive}
-                  onChange={(e) =>
-                    setVideoForm((p) => ({ ...p, isActive: e.target.checked }))
-                  }
-                />
-                <span>Active & visible to trainees</span>
-              </label>
-              <button
-                type="submit"
-                className="adm-primary-btn"
-                disabled={videoUploading}
-              >
-                {videoUploading
-                  ? `Uploading (${videoUploadProgress}%)...`
-                  : videoFile
-                    ? "Upload File & Save Video"
-                    : "Save Video"}
-              </button>
-            </form>
+            <VideoModuleEditor
+              editingVideoId={editingVideoId}
+              videoForm={videoForm}
+              setVideoForm={setVideoForm}
+              videoSourceMode={videoSourceMode}
+              setVideoSourceMode={setVideoSourceMode}
+              videoFile={videoFile}
+              videoLocalPreviewUrl={videoLocalPreviewUrl}
+              videoUploading={videoUploading}
+              videoUploadProgress={videoUploadProgress}
+              onFileChange={handleVideoFileChange}
+              onClearFile={resetVideoFileSelection}
+              onSubmit={handleSaveVideo}
+            />
           </div>
         </div>
       )}
@@ -1928,7 +2184,7 @@ function AdminDashboard({
                       onChange={(e) =>
                         setUserForm((p) => ({ ...p, password: e.target.value }))
                       }
-                      placeholder="Minimum 6 characters"
+                      placeholder="Min 8 chars (A-Z, a-z, 0-9 / symbol)"
                       required
                     />
                   </div>

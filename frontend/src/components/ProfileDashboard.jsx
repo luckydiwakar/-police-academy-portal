@@ -345,10 +345,22 @@ function ProfileDashboard({
       });
       return;
     }
-    if (passwordForm.newPassword.length < 6) {
+    if (passwordForm.newPassword.length < 8) {
       setPasswordFeedback({
         type: "error",
-        message: "New password must be at least 6 characters.",
+        message: "New password must be at least 8 characters.",
+      });
+      return;
+    }
+    if (
+      !/[a-z]/.test(passwordForm.newPassword) ||
+      !/[A-Z]/.test(passwordForm.newPassword) ||
+      !/[0-9!@#$%^&*()_+\-=[\]{};':"\\|,.<>/?]/.test(passwordForm.newPassword)
+    ) {
+      setPasswordFeedback({
+        type: "error",
+        message:
+          "Password must include uppercase, lowercase, and a number or symbol.",
       });
       return;
     }
@@ -395,6 +407,27 @@ function ProfileDashboard({
       });
     } finally {
       setPasswordSaving(false);
+    }
+  };
+
+  const handleLogoutAllDevices = async () => {
+    setPasswordFeedback({ type: "", message: "" });
+    try {
+      await axios.post(
+        `${API_BASE}/auth/logout-all`,
+        {},
+        {
+          headers: { Authorization: `Bearer ${token}` },
+          withCredentials: true,
+        }
+      );
+      onLogout?.();
+    } catch (err) {
+      setPasswordFeedback({
+        type: "error",
+        message:
+          err.response?.data?.message || "Unable to revoke active sessions.",
+      });
     }
   };
 
@@ -808,7 +841,7 @@ function ProfileDashboard({
                           newPassword: e.target.value,
                         }))
                       }
-                      placeholder="Minimum 6 characters"
+                      placeholder="Min 8 chars (A-Z, a-z, 0-9 / symbol)"
                       required
                     />
                   </div>
@@ -858,6 +891,15 @@ function ProfileDashboard({
                       : "None"}
                   </strong>
                 </div>
+                <button
+                  type="button"
+                  className="dash-outline-btn"
+                  onClick={handleLogoutAllDevices}
+                  style={{ marginTop: 10 }}
+                >
+                  <LogOut size={15} />
+                  <span>Sign Out All Devices</span>
+                </button>
               </div>
             )}
           </div>

@@ -1,27 +1,45 @@
 import jwt from "jsonwebtoken";
 import User from "../models/User.js";
 import asyncHandler from "../utils/asyncHandler.js";
+import { getJwtSecret, JWT_VERIFY_OPTIONS } from "../utils/generateToken.js";
 
 function extractCookieToken(cookieHeader = "") {
-  const parts = cookieHeader.split(";");
+  const parts = String(cookieHeader).split(";");
   for (const part of parts) {
     const [rawKey, ...rest] = part.trim().split("=");
     if (rawKey === "token") {
-      return decodeURIComponent(rest.join("="));
+      try {
+        return decodeURIComponent(rest.join("="));
+      } catch {
+        return null;
+      }
     }
   }
   return null;
 }
 
-export const protect = asyncHandler(async (req, res, next) => {
-  let token = null;
-
+export function extractRequestToken(req) {
   const authHeader = req.headers.authorization;
-  if (authHeader && authHeader.startsWith("Bearer ")) {
-    token = authHeader.slice(7).trim();
-  } else if (req.headers.cookie) {
-    token = extractCookieToken(req.headers.cookie);
+  if (typeof authHeader === "string" && authHeader.startsWith("Bearer ")) {
+    const bearerToken = authHeader.slice(7).trim();
+    if (bearerToken && bearerToken.length <= 2048) {
+      return bearerToken;
+    }
+    return null;
   }
+
+  if (typeof req.headers.cookie === "string" && req.headers.cookie) {
+    const cookieToken = extractCookieToken(req.headers.cookie);
+    if (cookieToken && cookieToken.length <= 2048) {
+      return cookieToken;
+    }
+  }
+
+  return null;
+}
+
+export const protect = asyncHandler(async (req, res, next) => {
+  const token = extractRequestToken(req);
 
   if (!token) {
     return res.status(401).json({
@@ -32,11 +50,18 @@ export const protect = asyncHandler(async (req, res, next) => {
 
   let decoded;
   try {
-    decoded = jwt.verify(token, process.env.JWT_SECRET);
+    decoded = jwt.verify(token, getJwtSecret(), JWT_VERIFY_OPTIONS);
   } catch {
     return res.status(401).json({
       success: false,
       message: "Invalid or expired authentication token.",
+    });
+  }
+
+  if (!decoded?.id || typeof decoded.id !== "string") {
+    return res.status(401).json({
+      success: false,
+      message: "Invalid authentication token payload.",
     });
   }
 
@@ -52,6 +77,13 @@ export const protect = asyncHandler(async (req, res, next) => {
     return res.status(401).json({
       success: false,
       message: "Session has expired or logged out. Please log in again.",
+    });
+  }
+
+  if (user.role !== decoded.role) {
+    return res.status(401).json({
+      success: false,
+      message: "Account permissions changed. Please log in again.",
     });
   }
 

@@ -1,0 +1,97 @@
+.murder-cases-topbar {
+  max-width: 1180px;
+  margin: 0 auto 18px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+}
+
+.murder-cases-back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 16px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--slate-300);
+  background: var(--white);
+  color: var(--navy-900);
+  font-family: var(--font-sans);
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: var(--shadow-xs);
+  transition: all var(--transition-fast);
+}
+
+.murder-cases-back-btn:hover {
+  background: var(--navy-900);
+  border-color: var(--navy-900);
+  color: var(--white);
+  box-shadow: var(--shadow-sm);
+  transform: translateY(-1px);
+}
+
+.murder-coming-soon-banner {
+  max-width: 820px;
+  margin: 0 auto 26px;
+  padding: 13px 18px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--gold-300);
+  background: var(--gold-50);
+  color: var(--navy-900);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+  line-height: 1.5;
+  box-shadow: var(--shadow-xs);
+}
+
+.murder-case-title-row {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.murder-case-title-row h3 {
+  margin-bottom: 0;
+}
+
+.murder-case-soon-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: var(--radius-full);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  background: var(--slate-100);
+  color: var(--slate-600);
+  border: 1px solid var(--slate-200);
+}
+
+.dark-mode .murder-cases-back-btn {
+  background: #101e33;
+  border-color: #243550;
+  color: #f8fafc;
+}
+
+.dark-mode .murder-cases-back-btn:hover {
+  background: #2563eb;
+  border-color: #2563eb;
+  color: #ffffff;
+}
+
+.dark-mode .murder-coming-soon-banner {
+  background: #162842;
+  border-color: #a88430;
+  color: #f8fafc;
+}
+
+.dark-mode .murder-case-soon-badge {
+  background: #162842;
+  border-color: #243550;
+  color: #cbd5e1;
+}

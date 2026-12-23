@@ -17,10 +17,13 @@ import {
   Search,
   SunMoon,
 } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
+import "./MurderCasesPage.css";
 import NavbarAccountAction from "./NavbarAccountAction";
 
 function MurderPage({
   onBack,
+  onBackToCases,
   setActivePage,
   onNavigateToFIR,
   authUser,
@@ -229,8 +232,16 @@ function MurderPage({
       {/* MURDER CASE STUDY SECTION */}
 
       <section className="fir-services murder-page">
-
-      
+        <div className="murder-cases-topbar">
+          <button
+            type="button"
+            className="murder-cases-back-btn"
+            onClick={() => (onBackToCases ? onBackToCases() : onBack?.())}
+          >
+            <ArrowLeft size={16} />
+            <span>Back to Murder Case Studies</span>
+          </button>
+        </div>
 
         <div className="services-heading">
 

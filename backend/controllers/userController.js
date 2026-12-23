@@ -5,6 +5,7 @@ import FirSubmission from "../models/FirSubmission.js";
 import asyncHandler from "../utils/asyncHandler.js";
 import generateToken from "../utils/generateToken.js";
 import { attachAuthCookie, normalizeGender } from "../utils/authHelpers.js";
+import { validatePasswordStrength } from "../utils/passwordPolicy.js";
 
 // GET /api/users/profile
 export const getUserProfile = asyncHandler(async (req, res) => {
@@ -44,17 +45,30 @@ export const updateUserProfile = asyncHandler(async (req, res) => {
 export const changePassword = asyncHandler(async (req, res) => {
   const { currentPassword, newPassword } = req.body;
 
-  if (!currentPassword || !newPassword) {
+  if (
+    typeof currentPassword !== "string" ||
+    typeof newPassword !== "string" ||
+    !currentPassword ||
+    !newPassword
+  ) {
     return res.status(400).json({
       success: false,
       message: "Current password and new password are required.",
     });
   }
 
-  if (String(newPassword).length < 6) {
+  if (currentPassword === newPassword) {
     return res.status(400).json({
       success: false,
-      message: "New password must be at least 6 characters long.",
+      message: "New password must be different from your current password.",
+    });
+  }
+
+  const passwordError = validatePasswordStrength(newPassword);
+  if (passwordError) {
+    return res.status(400).json({
+      success: false,
+      message: passwordError,
     });
   }
 
@@ -79,7 +93,7 @@ export const changePassword = asyncHandler(async (req, res) => {
   await user.save();
 
   const token = generateToken(user);
-  attachAuthCookie(res, token);
+  attachAuthCookie(res, token, user.role);
 
   res.status(200).json({
     success: true,
@@ -157,6 +171,11 @@ export const saveFirSubmission = asyncHandler(async (req, res) => {
     });
   }
 
+  const parsedDate = registeredAt ? new Date(registeredAt) : new Date();
+  const safeRegisteredAt = Number.isNaN(parsedDate.getTime())
+    ? new Date()
+    : parsedDate;
+
   const record = await FirSubmission.findOneAndUpdate(
     { user: req.user._id, firNumber: cleanFirNumber },
     {
@@ -167,7 +186,7 @@ export const saveFirSubmission = asyncHandler(async (req, res) => {
         incidentType: String(incidentType || "Criminal Investigation").trim(),
         quizScore: String(quizScore || "Verified").trim(),
         status: String(status || "Registered").trim(),
-        registeredAt: registeredAt ? new Date(registeredAt) : new Date(),
+        registeredAt: safeRegisteredAt,
       },
     },
     { upsert: true, returnDocument: "after", runValidators: true }
